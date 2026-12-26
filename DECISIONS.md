@@ -11,3 +11,4 @@
 - **2026-12-12 Top-10 holder rule:** hide any coin whose 10 biggest holders own more than 40% of the supply (curve and pool not counted). Owner set this for Trending; it joins the fake-coin rules, so it applies to every list and "Show likely fakes" brings them back.
 - **2026-12-12 Holder profiles:** any wallet holding at least 0.1% of a coin's supply may sign its profile, as well as the coin's authorities. Balance read on chain when the profile is sent. The newest valid signature wins. Owner's call.
 - **2026-12-13 No creator lock:** a creator's profile is not locked; any 0.1% holder may replace it and the newest valid signature wins. Owner's call.
+- **2026-12-26 Logo:** an amber "o" pulled open with a candle in the gap (`public/logo.svg`, `icon.svg`, `logo.png`). Owner approved.
