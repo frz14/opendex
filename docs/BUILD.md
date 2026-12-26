@@ -35,12 +35,12 @@ npm run dev
 
 Open `/app` without `?mock=1`. Coins appear as they trade.
 
-**This costs money.** The stream carries every pump.fun and PumpSwap transaction, about 14,000 trades a minute when we measured it, and most providers bill by the message or the megabyte. On 26 December 2026 it used about 120 MB a minute, and Helius charged [20 credits per MB](https://www.helius.dev/docs/billing/credits): about 144,000 credits an hour, or 3.5 million a day if it never stops. Two settings in `wrangler.jsonc` keep it in hand:
+**This costs money.** The stream carries every pump.fun and PumpSwap transaction, about 14,000 trades a minute when we measured it, and most providers bill by the message or the megabyte. On 26 December 2026 it used about 150 MB a minute, and Helius charged [20 credits per MB](https://www.helius.dev/docs/billing/credits): about 180,000 credits an hour, or 4.4 million a day if it never stops. Two settings in `wrangler.jsonc` keep it in hand:
 
 | Setting | Default | What it does |
 |---|---|---|
 | `STREAM_IDLE_MIN` | `5` | Stops the stream when nobody has opened a list or a coin for this many minutes, and starts it again when someone does. `0` = always on |
-| `STREAM_MB_PER_DAY` | `15000` | Stops the stream for the rest of the day (UTC) after this many megabytes, about two hours of live data. `0` = no limit |
+| `STREAM_MB_PER_DAY` | `15000` | Stops the stream for the rest of the day (UTC) after this many megabytes, about 100 minutes of live data. `0` = no limit |
 
 `/api/health` shows the day's use as `streamMbToday`. While the stream sleeps no trades are recorded, so volume and trade counts miss that time, and a price change is left blank when its window starts inside the sleep: after waking, 1H changes come back an hour later. Set `STREAM_IDLE_MIN` to `0` once you have steady visitors.
 

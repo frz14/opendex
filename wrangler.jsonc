@@ -11,7 +11,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Indexer"] }],
   // The live stream is what costs money at your RPC provider. IDLE_MIN: stop it when nobody has opened a list or a coin for this
   // many minutes ("0" = always on). MB_PER_DAY: stop for the day (UTC) after this much data ("0" = no limit).
-  // Measured on 26 December 2026: about 120 MB a minute, so 15000 is about two hours of live data.
+  // Measured on 26 December 2026: about 150 MB a minute, so 15000 is about 100 minutes of live data.
   "vars": { "STREAM_IDLE_MIN": "5", "STREAM_MB_PER_DAY": "15000" },
   "triggers": { "crons": ["* * * * *"] },
   "ratelimits": [{ "name": "RL", "namespace_id": "7301", "simple": { "limit": 120, "period": 60 } }]
