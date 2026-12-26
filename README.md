@@ -1,3 +1,5 @@
+<img src="public/icon.svg" width="88" alt="opendex logo">
+
 # opendex
 
 A free, open-source Solana screener. Every pump.fun and PumpSwap coin is listed automatically from its first trade. Nobody approves a listing and nobody pays for one.

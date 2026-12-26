@@ -54,7 +54,8 @@ One family: **Inter** (Google Fonts, variable, optical size axis), tabular figur
 | Section headings | 15 px / 600 |
 | Coin symbol in the header | 18 px / 700 |
 | Market cap in the coin header | 26 px / 700, 24 px on phones; price and liquidity beside it 15 px / 600 |
-| Wordmark | 20 px / 700, -0.04em, lowercase, amber "o" |
+| Logo | `public/logo.svg` (mark), `icon.svg` (dark tile): an "o" pulled open with a candle in the gap. 24 px beside the wordmark, amber. Collapsed sidebar shows the mark alone |
+| Wordmark | 20 px / 700, -0.04em, lowercase, all `--text` |
 
 ## Colour
 
@@ -69,7 +70,7 @@ One family: **Inter** (Google Fonts, variable, optical size axis), tabular figur
 | `--text` | `#ececea` | primary text |
 | `--body` | `#bdbcb8` | secondary text |
 | `--muted` | `#8f8e95` | labels and meta; 6.0:1 on `--bg`, 5.2:1 on `--raise-2` |
-| `--accent` | `#f2b441` | brand "o", primary button, focus ring, filled star. Nothing else |
+| `--accent` | `#f2b441` | logo mark, primary button, focus ring, filled star. Nothing else |
 | `--up` | `#22c55e` | price up, buys |
 | `--down` | `#f25858` | price down, sells |
 

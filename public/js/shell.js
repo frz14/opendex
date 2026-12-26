@@ -21,11 +21,14 @@ let go = (url) => { location.href = url; };
 export const setNavigator = (fn) => { go = fn; };
 export const navigate = (url) => go(url);
 
+// the mark: an "o" pulled open with a candle in the gap (same path as /logo.svg)
+const LOGO = '<svg viewBox="8 8 112 112" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M52 19.59V38.7A28 28 0 0 0 52 89.3v19.11A46 46 0 0 1 52 19.59zM76 19.59V38.7A28 28 0 0 1 76 89.3v19.11A46 46 0 0 0 76 19.59zM60.5 8h7v34H74v44h-6.5v34h-7V86H54V42h6.5z"/></svg><span class="rest">opendex</span>';
+
 export function initShell(active) {
   const side = $("#side"), top = $("#top");
   side.replaceChildren(
     el("div", { class: "side-head" },
-      el("a", { class: "mark", href: "/", "aria-label": "opendex home", html: "<b>o</b><span class=\"rest\">pendex</span>" }),
+      el("a", { class: "mark", href: "/", "aria-label": "opendex home", html: LOGO }),
       el("button", { class: "icon-btn", type: "button", id: "drawerClose", "aria-label": "Close menu", html: icon("x", 18), hidden: true })),
     el("nav", { class: "side-nav", "aria-label": "Main" },
       NAV.map(([key, href, ico, label]) => el("a", { href, "data-nav": key, title: label, html: icon(ico, 18) }, el("span", { text: label }))),
@@ -43,7 +46,7 @@ export function initShell(active) {
 
   top.replaceChildren(
     el("button", { class: "icon-btn menu-btn", type: "button", id: "menuBtn", "aria-label": "Open menu", "aria-controls": "side", "aria-expanded": "false", html: icon("menu", 20) }),
-    el("a", { class: "mark", href: "/", "aria-label": "opendex home", html: "<b>o</b>pendex" }),
+    el("a", { class: "mark", href: "/", "aria-label": "opendex home", html: LOGO }),
     el("div", { class: "search", role: "search" },
       el("span", { class: "s-ico", html: icon("search", 16) }),
       el("input", { id: "q", type: "search", placeholder: "Search mint, symbol or name", autocomplete: "off", spellcheck: "false", enterkeyhint: "search",

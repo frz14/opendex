@@ -55,8 +55,8 @@ body.app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); t
 
 .side { position: sticky; top: 0; z-index: 40; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; border-right: 1px solid var(--line); background: var(--panel); }
 .side-head { display: flex; align-items: center; justify-content: space-between; height: var(--top-h); padding: 0 8px 0 16px; flex: none; }
-.mark { display: inline-flex; align-items: baseline; color: var(--text); font: 700 20px/1 var(--sans); letter-spacing: -.04em; text-decoration: none; white-space: nowrap; }
-.mark b { color: var(--accent); font-weight: 700; }
+.mark { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font: 700 20px/1 var(--sans); letter-spacing: -.04em; text-decoration: none; white-space: nowrap; }
+.mark svg { flex: none; color: var(--accent); }
 .side-nav { display: flex; flex-direction: column; gap: 2px; padding: 8px 8px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; flex: 1; }
 .side-nav a { position: relative; display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 10px; border-radius: var(--r); color: var(--body); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: background-color .12s, color .12s; }
 .side-nav a:hover { background: var(--hover); color: var(--text); }
