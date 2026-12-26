@@ -2,9 +2,10 @@
 // Holders pane on the left; the info panel on the right (its own tab on narrow screens). From 1100 px the page is the
 // window's height and the pane and the panel scroll inside themselves. Each number is shown in one place only. Every
 // figure comes from /api/coin, /candles, /trades, /traders, /holders, /meta and /health.
-import { api, $, $$, el, avatar, ring, price, usd, count, pct, amount, sol, when, ago, age, every, icon, brand, solMark, short, symbolOf, nameOf, onCurve,
+import { site, api, $, $$, el, avatar, ring, price, usd, count, pct, amount, sol, when, ago, age, every, icon, brand, solMark, short, symbolOf, nameOf, onCurve,
   serverNow, WINS, WIN_LABEL, WIN_SEC, copyBtn, copyText, starBtn, ROLE, signedBy, fieldsHash, sha256Hex, b64decode, ed25519Verify } from "./common.js";
 import { candleChart, RES } from "./chart.js";
+import { swapPanel } from "./swap-panel.js";
 
 const solscan = (kind, id) => `https://solscan.io/${kind}/${id}`;
 const narrow = matchMedia("(max-width: 1099px)");
@@ -17,7 +18,7 @@ const holdWhy = (e) => (e.status === 503 ? "Holder data is busy. Try again in a 
   : e.status === 502 ? "Couldn't read holders from the chain just now." : e.message);
 
 export async function mount(root, { mint, signal }) {
-  document.title = "Coin · opendex";
+  document.title = `Coin · ${site.name}`;
   root.replaceChildren(el("div", { class: "coin", "aria-busy": "true" },
     el("div", { class: "c-main" },
       el("div", { class: "c-head" }, el("div", { class: "ch-av" }, el("span", { class: "av fb c-sk" })), el("div", { class: "c-id" }, el("i", { class: "sk-bar" }))),
@@ -30,6 +31,7 @@ export async function mount(root, { mint, signal }) {
     every(5000, async () => {
       try { const d = await api(`/api/coin/${mint}`); poll.abort(); done(d); }
       catch (e) {
+        if (signal.aborted) return;
         const s = e.status === 404 ? "404" : "err " + e.message;
         if (s !== shown) { shown = s; root.replaceChildren(e.status === 404 ? notSeen(mint) : failed(e)); }
       }
@@ -39,22 +41,20 @@ export async function mount(root, { mint, signal }) {
 }
 
 function notSeen(mint) {
-  document.title = "Not seen yet · opendex";
+  document.title = `Not seen yet · ${site.name}`;
   return el("section", { class: "not-seen" },
-    el("h1", { text: "opendex hasn't seen this coin trade yet." }),
-    el("p", { text: `Every pump.fun and PumpSwap coin is listed from its first trade. ${short(mint, 6)} hasn't traded since the indexer started, or it trades somewhere opendex doesn't read. This page opens by itself when it does.` }),
+    el("h1", { text: `${site.name} hasn't seen this coin trade yet.` }),
+    el("p", { text: `Every pump.fun and PumpSwap coin is listed from its first trade. ${short(mint, 6)} hasn't traded since the indexer started, or it trades somewhere ${site.name} doesn't read. This page opens by itself when it does.` }),
     el("div", { class: "row" },
-      el("a", { class: "btn ghost", href: "/", html: icon("back", 16) + "Screener" }),
+      el("a", { class: "btn ghost", href: "/app", html: icon("back", 16) + "Screener" }),
       el("a", { class: "btn ghost", href: solscan("token", mint), target: "_blank", rel: "noopener", html: "Solscan" + icon("ext", 14) })));
 }
 const failed = (e) => el("section", { class: "not-seen" }, el("h1", { text: "Couldn't load this coin." }), el("p", { text: `${e.message} Trying again every 5 seconds.` }));
 
 /** "···": the page's secondary links. Copying the page link closes the menu and the button itself shows the check. */
-function moreMenu(links, signal) {
+function moreMenu(copies, links, signal) {
   const btn = el("button", { class: "icon-btn", type: "button", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "More links", title: "More links", html: icon("more", 18) });
-  const copy = el("button", { type: "button", role: "menuitem", tabindex: "-1" }, el("span", { text: "Copy page link" }));
-  copy.insertAdjacentHTML("beforeend", icon("copy", 14));
-  const items = [copy, ...links.map(([t, href]) => el("a", { role: "menuitem", tabindex: "-1", href, target: "_blank", rel: "noopener", html: `<span>${t}</span>${icon("ext", 14)}` }))];
+  const items = [...copies.map(([t, text]) => el("button", { type: "button", role: "menuitem", tabindex: "-1", onclick: () => copy(text), html: `<span>${t}</span>${icon("copy", 14)}` })), ...links.map(([t, href]) => el("a", { role: "menuitem", tabindex: "-1", href, target: "_blank", rel: "noopener", html: `<span>${t}</span>${icon("ext", 14)}` }))];
   const menu = el("div", { class: "pop menu", role: "menu", "aria-label": "More links", hidden: true }, items);
   const wrap = el("div", { class: "dd c-more" }, btn, menu);
   const open = () => { menu.hidden = false; btn.setAttribute("aria-expanded", "true"); items[0].focus(); };
@@ -69,15 +69,15 @@ function moreMenu(links, signal) {
     else if (e.key === "Tab") close();
   });
   menu.addEventListener("click", (e) => { if (e.target.closest("a")) close(); });
-  copy.addEventListener("click", async () => {
-    const ok = await copyText(location.href);
+  async function copy(text) {
+    const ok = await copyText(text);
     close(true);
     btn.innerHTML = icon(ok ? "check" : "x", 18, 2);
     btn.classList.add(ok ? "ok" : "bad");
-    btn.title = ok ? "Link copied" : "Your browser blocked copying. Copy the address bar instead.";
+    btn.title = ok ? "Copied" : "Your browser blocked copying.";
     clearTimeout(btn.t);
     btn.t = setTimeout(() => { btn.innerHTML = icon("more", 18); btn.classList.remove("ok", "bad"); btn.title = "More links"; }, 1500);
-  });
+  }
   document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) close(); }, { signal });
   return wrap;
 }
@@ -85,7 +85,7 @@ function moreMenu(links, signal) {
 function draw(root, mint, first, signal) {
   let { coin, profile, flags } = first;
   let tab = narrow.matches ? "info" : "txns", win = "h1", mode = "price", unit = "usd", devMarks = true;
-  let maker = null, side = "", minUsd = null, devOnly = false, chart = null;
+  let maker = null, side = "", minUsd = null, devOnly = false, chart = null, res = "1m";
   let meta = null, metaAt = 0; // the creator's own description and links: unsigned, outranked by a signed profile
   const sym = () => symbolOf(coin);
   const solUsd = () => (coin.priceSol ? coin.priceUsd / coin.priceSol : null);
@@ -99,20 +99,23 @@ function draw(root, mint, first, signal) {
     const a = ago(coin.firstSeen, " ago");
     a.removeAttribute("title");
     ageEl.append("First seen ", a);
-    ageEl.title = `opendex first saw this coin trade on ${when(coin.firstSeen)}. It was created before that.`;
+    ageEl.title = `${site.name} first saw this coin trade on ${when(coin.firstSeen)}. It was created before that.`;
   }
   ageEl.hidden = !ageEl.firstChild;
   const fig = (label, cls) => { const v = el("dd"); return [el("div", { class: cls }, el("dt", { class: "lbl", text: label }), v), v]; };
   const [fMc, vMc] = fig("Market cap", "f-mc"), [fPx, vPx] = fig("Price"), [fLiq, vLiq] = fig("Liquidity");
-  const more = moreMenu([["Solscan", solscan("token", mint)], pumpCoin ? ["pump.fun", `https://pump.fun/coin/${mint}`] : null,
+  const more = moreMenu([["Copy page link", location.origin + "/t/" + mint],
+    ["Copy chart embed", `<iframe src="${location.origin}/embed/${mint}" width="100%" height="420" style="border:0" title="Live price chart"></iframe>`]], [["Solscan", solscan("token", mint)], pumpCoin ? ["pump.fun", `https://pump.fun/coin/${mint}`] : null,
     ["Search on X", `https://x.com/search?q=${mint}&f=live`]].filter(Boolean), signal);
   const head = el("header", { class: "c-head" }, avBox,
     el("div", { class: "c-id" }, el("div", { class: "c-nm" }, h1, nm),
       el("div", { class: "meta" }, venueEl, ageEl, copyBtn(mint, "Copy contract address", "ca", 13, [short(mint, 4)]), linksEl)),
     el("dl", { class: "c-figs" }, fMc, fPx, fLiq),
     el("div", { class: "c-acts" }, starBtn(mint, signal), more,
-      el("a", { class: "btn c-swap", href: `https://jup.ag/swap/SOL-${mint}`, target: "_blank", rel: "noopener", title: "Swap on Jupiter", html: icon("swap", 16) },
-        el("span", { class: "l", text: "Swap on Jupiter" }), el("span", { class: "s", text: "Swap" }))));
+      site.swap.enabled // the panel is beside the chart on wide screens, so its button shows only where the panel is a tab away
+        ? el("button", { class: "btn c-swap in", type: "button", html: icon("swap", 16) + "Swap", onclick: () => { setTab("info"); $("#swap").scrollIntoView({ block: "center" }); } })
+        : el("a", { class: "btn c-swap", href: `https://jup.ag/swap/SOL-${mint}`, target: "_blank", rel: "noopener", title: "Swap on Jupiter", html: icon("swap", 16) },
+          el("span", { class: "l", text: "Swap on Jupiter" }), el("span", { class: "s", text: "Swap" }))));
   const fakeEl = el("p", { class: "c-fake", role: "note", hidden: true }); // the fake-coin rules this coin trips, above the fold
 
   // ---------- chart and its tools ----------
@@ -133,7 +136,7 @@ function draw(root, mint, first, signal) {
   devTgl.addEventListener("click", () => { devMarks = !devMarks; devTgl.setAttribute("aria-pressed", String(devMarks)); marks(); });
   const unitSeg = seg("Currency", [["usd", "USD"], ["sol", "SOL"]], unit, (v) => { unit = v; chart?.rescale(); });
   const tools = el("div", { class: "c-tools" },
-    seg("Candle size", RES.map((r) => [r, r]), "1m", (v) => chart?.setRes(v)),
+    seg("Candle size", RES.map((r) => [r, r]), res, (v) => { res = v; chart?.setRes(v); }),
     el("span", { class: "sep" }),
     seg("Chart shows", [["price", "Price"], ["mcap", "MCap"]], mode, (v) => { mode = v; chart?.rescale(); }),
     unitSeg, el("span", { class: "sep" }), devTgl);
@@ -143,7 +146,14 @@ function draw(root, mint, first, signal) {
     return { k: s * m, volK: s, fmt: mode === "mcap" ? (unit === "sol" ? amount : usd) : (n) => price(n, ""), volFmt: unit === "sol" ? (n) => sol(n) + " SOL" : usd };
   };
   // the legend sits over the chart's top left and shows only under the pointer: at rest it would repeat the header's price
-  candleChart(chartBox, { mint, res: "1m", signal, view, legend }).then((c) => { chart = c; if (c) chartBox.append(legend); marks(); });
+  candleChart(chartBox, { mint, res: "1m", signal, view, legend }).then((c) => {
+    chart = c;
+    if (!c) return;
+    chartBox.append(legend);
+    if (unit !== "usd" || mode !== "price") c.rescale(); // buttons pressed while the first candles were loading
+    if (res !== "1m") c.setRes(res);
+    marks();
+  });
 
   // ---------- tabs ----------
   const TABS = [["info", "Info", "Info"], ["txns", "Transactions", "Txns"], ["traders", "Top traders", "Traders"], ["holders", "Holders", "Holders"]];
@@ -243,7 +253,7 @@ function draw(root, mint, first, signal) {
     const keep = new Set(keys);
     for (const s of rowsBySig.keys()) if (!keep.has(s)) rowsBySig.delete(s);
     if (!list.length) {
-      const why = shownTrades.length ? "No trades match these filters." : "No recent trades. opendex keeps the last 50 trades of each coin that traded in the past hour.";
+      const why = shownTrades.length ? "No trades match these filters." : `No recent trades. ${site.name} keeps the last 50 trades of each coin that traded in the past hour.`;
       tbody.replaceChildren(el("tr", { class: "none" }, el("td", { colspan: 8, class: "l", text: why })));
       return;
     }
@@ -263,6 +273,7 @@ function draw(root, mint, first, signal) {
   tbody.addEventListener("pointerleave", () => hold(false));
   every(3000, async () => {
     try { ({ trades } = await api(`/api/trades/${mint}`)); } catch { return; }
+    if (signal.aborted) return;
     marks();
     if (tradesPaused) { tradesWaiting = true; return; }
     shownTrades = trades;
@@ -282,7 +293,7 @@ function draw(root, mint, first, signal) {
     const p = panels.traders;
     try {
       const r = await api(`/api/traders/${mint}`);
-      if (!r.traders.length) return p.replaceChildren(el("p", { class: "panel-note", text: "No wallet totals yet. They build up from the trades opendex sees." }));
+      if (!r.traders.length) return p.replaceChildren(el("p", { class: "panel-note", text: `No wallet totals yet. They build up from the trades ${site.name} sees.` }));
       const cols = [["#", "t-rank l"], ["Wallet", "t-w l"], ["Bought", "t-b"], ["Sold", "t-b"], ["Net", "t-b"], ["Txns", "t-x c-hide"], ["Last trade", "t-last c-hide"], ["", "t-txn"]];
       p.replaceChildren(
         el("p", { class: "panel-note" }, "Totals since ", el("b", { text: when(r.since) }), ". Net is sold minus bought at today's SOL price: cash flow, not profit."),
@@ -383,9 +394,10 @@ function draw(root, mint, first, signal) {
   const aboutSec = el("section", { class: "i-sec i-about", hidden: true });
   const facts = el("dl", { class: "facts" });
   const claim = el("p", {}, "Is this your coin? ", el("a", { href: `/list?mint=${mint}`, text: "Add its profile free" }));
+  if (site.swap.enabled) info.append(swapPanel({ mint, symbol: sym(), decimals: () => coin.decimals, signal }));
   info.append(curveSec, statsSec, auditSec, aboutSec, el("section", { class: "i-sec" }, el("h2", { class: "i-h", text: "Details" }), facts),
     el("footer", { class: "i-end" }, claim,
-      el("p", {}, "Candles from the on-chain trades opendex has seen. Chart by ", el("a", { href: "https://www.tradingview.com/", target: "_blank", rel: "noopener", text: "TradingView Lightweight Charts" }), ".")));
+      el("p", {}, `Candles from the on-chain trades ${site.name} has seen. Chart by `, el("a", { href: "https://www.tradingview.com/", target: "_blank", rel: "noopener", text: "TradingView Lightweight Charts" }), ".")));
 
   const setRatio = (r, a, b) => {
     const none = a == null || b == null || a + b <= 0;
@@ -430,7 +442,7 @@ function draw(root, mint, first, signal) {
       const done = got == null ? null : Math.max(0, Math.min(span, got));
       mkText.textContent = done == null ? "Not counted yet" : `Counting: ${age(done)} of ${w} watched`;
       mkBar.style.setProperty("--p", done == null ? "0%" : ((done / span) * 100).toFixed(1) + "%");
-      mkWait.title = `Makers, buyers and sellers are counted only over a window opendex has watched without a gap. The ${w} count shows once it has watched a full ${w}.`;
+      mkWait.title = `Makers, buyers and sellers are counted only over a window ${site.name} has watched without a gap. The ${w} count shows once it has watched a full ${w}.`;
     } else {
       sMk.tot.textContent = count(st.makers);
       sMk.a.textContent = count(st.buyers);
@@ -463,7 +475,7 @@ function draw(root, mint, first, signal) {
 
   function paintLinks() {
     const list = profile ? ["website", "x", "telegram", "discord"].filter((k) => profile.fields?.[k]).map((k) => ({ kind: k, url: profile.fields[k] })) : meta?.links || [];
-    const whose = profile ? (profile.role === "holder" ? "Signed by a holder of this coin." : `Signed by the coin's ${ROLE[profile.role] || "authority"}.`) : "Set by the creator in the coin's metadata. opendex hasn't checked it.";
+    const whose = profile ? (profile.role === "holder" ? "Signed by a holder of this coin." : `Signed by the coin's ${ROLE[profile.role] || "authority"}.`) : `Set by the creator in the coin's metadata. ${site.name} hasn't checked it.`;
     linksEl.replaceChildren(...list.filter((l) => LINK[l.kind]).map(({ kind, url }) => {
       const [name, ico] = LINK[kind], where = url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
       return el("a", { class: "icon-btn", href: url, target: "_blank", rel: "noopener noreferrer nofollow", "aria-label": `${name}: ${where}`, title: `${name}: ${where}\n${whose}`, html: ico() });
@@ -481,12 +493,12 @@ function draw(root, mint, first, signal) {
       const f = profile.fields || {};
       const banner = profile.bannerSha256 ? el("img", { class: "i-banner", src: `/api/profile/${mint}/banner?v=${profile.bannerSha256.slice(0, 12)}`, alt: "", width: 600, height: 200 }) : null;
       banner?.addEventListener("error", () => bannerFromApi(banner, mint), { once: true }); // sample data serves banners from memory, not a URL
-      aboutSec.replaceChildren(el("h2", { class: "i-h", text: "About" }), banner, f.description ? el("p", { class: "i-desc", text: f.description }) : null,
-        el("button", { class: "signed", type: "button", onclick: () => verify(coin, profile), html: icon("badge", 15) + signedBy(profile.role) }));
+      aboutSec.replaceChildren(el("h2", { class: "i-h", text: "About" }), banner || "", f.description ? el("p", { class: "i-desc", text: f.description }) : "",
+        el("button", { class: "signed", type: "button", onclick: () => verify(coin, profile, signal), html: icon("badge", 15) + signedBy(profile.role) }));
       aboutSec.hidden = false;
     } else if (meta && (meta.description || meta.links.length)) {
-      aboutSec.replaceChildren(el("h2", { class: "i-h", text: "About" }), meta.description ? el("p", { class: "i-desc", text: meta.description }) : null,
-        el("p", { class: "i-note", text: meta.description ? "Written by the creator in the coin's metadata. opendex hasn't checked it." : "The links above come from the coin's metadata, set by its creator. opendex hasn't checked them." }));
+      aboutSec.replaceChildren(el("h2", { class: "i-h", text: "About" }), meta.description ? el("p", { class: "i-desc", text: meta.description }) : "",
+        el("p", { class: "i-note", text: meta.description ? `Written by the creator in the coin's metadata. ${site.name} hasn't checked it.` : `The links above come from the coin's metadata, set by its creator. ${site.name} hasn't checked them.` }));
       aboutSec.hidden = false;
     } else aboutSec.hidden = true;
   }
@@ -506,7 +518,7 @@ function draw(root, mint, first, signal) {
     $(".ring", avBox)?.remove();
     if (onCurve(coin)) avBox.insertAdjacentHTML("beforeend", ring(coin.curvePct, 44, 2));
     venueEl.textContent = onCurve(coin) ? "Bonding curve" : "PumpSwap";
-    document.title = `${s} ${price(coin.priceUsd)} · opendex`;
+    document.title = `${s} ${price(coin.priceUsd)} · ${site.name}`;
 
     vMc.textContent = dash(usd(coin.mcapUsd));
     if (lastMc != null && coin.mcapUsd != null && coin.mcapUsd !== lastMc) {
@@ -515,7 +527,7 @@ function draw(root, mint, first, signal) {
       vMc.classList.add(coin.mcapUsd > lastMc ? "fl-up" : "fl-dn");
     }
     lastMc = coin.mcapUsd;
-    vPx.replaceChildren(dash(price(coin.priceUsd)), coin.priceSol ? el("small", {}, price(coin.priceSol, ""), solMark(12)) : null);
+    vPx.replaceChildren(dash(price(coin.priceUsd)), coin.priceSol ? el("small", {}, price(coin.priceSol, ""), solMark(12)) : "");
     vLiq.textContent = dash(usd(coin.liqUsd));
     paintStats();
     unitSeg.querySelector("[data-v=sol]").disabled = !solUsd();
@@ -568,6 +580,7 @@ function draw(root, mint, first, signal) {
   paint();
   every(5000, async () => {
     try { ({ coin, profile, flags } = await api(`/api/coin/${mint}`)); } catch { return; } // keep the last good numbers
+    if (signal.aborted) return;
     paint();
   }, signal);
 }
@@ -577,7 +590,7 @@ async function bannerFromApi(img, mint) {
 }
 
 // ---------- "Signed by the creator": the signed text, and every check run again in this browser ----------
-async function verify(coin, p) {
+async function verify(coin, p, signal) {
   const role = ROLE[p.role] || "authority", holder = p.role === "holder";
   const items = [
     ["names", "The text names this coin and this signer."],
@@ -602,6 +615,7 @@ async function verify(coin, p) {
   close.addEventListener("click", () => dlg.close());
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener("close", () => dlg.remove());
+  signal.addEventListener("abort", () => dlg.remove(), { once: true });
   document.body.append(dlg);
   dlg.showModal();
 
@@ -627,7 +641,7 @@ async function verify(coin, p) {
   try { sigBytes = b64decode(p.signature); } catch { /* reported below */ }
   const good = sigBytes ? await ed25519Verify(p.signer, sigBytes, p.message) : false;
   mark("sig", good, good === null ? "This browser can't check Ed25519. Use the steps below." : good ? "The Ed25519 signature is valid for the signer's public key." : "The signature does not match this text and signer.");
-  if (holder) return mark("role", null, `opendex read on chain that the signer held ${p.holdingPct}% of the supply when it signed (0.1% is needed). A past balance can't be read again from here.`);
+  if (holder) return mark("role", null, `${site.name} read on chain that the signer held ${p.holdingPct}% of the supply when it signed (0.1% is needed). A past balance can't be read again from here.`);
   const auth = [coin.creator, coin.origCreator, coin.updateAuthority, coin.mintAuthority].filter(Boolean);
   mark("role", auth.includes(p.signer), auth.includes(p.signer) ? `The signer is this coin's ${role}.` : "The signer isn't one of this coin's authorities.");
 }

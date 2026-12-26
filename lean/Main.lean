@@ -16,10 +16,6 @@ def run (line : String) : String :=
     | some x, some y => ordInt (compareRank (trendScore x, m1) (trendScore y, m2))
     | _, _ => "parse-error"
   -- "-" stands for the empty signer / empty authority list
-  | ["edit", signer, auths] =>
-    let sg := if signer == "-" then "" else signer
-    let al := if auths == "-" then [] else auths.splitOn ","
-    if canEdit sg al then "1" else "0"
   | ["mayedit", signer, auths, bal, sup] =>
     let sg := if signer == "-" then "" else signer
     let al := if auths == "-" then [] else auths.splitOn ","

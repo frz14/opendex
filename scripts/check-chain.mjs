@@ -1,6 +1,6 @@
 // Live check of src/chain.js against Helius. Run by hand: node scripts/check-chain.mjs. Never prints the RPC URL.
 import { readFileSync } from "node:fs";
-import { assetsBatch, poolAccounts, solUsd, uriImage } from "../src/chain.js";
+import { assetsBatch, poolAccounts, solUsd } from "../src/chain.js";
 import { b58encode } from "../src/profile.js";
 
 const env = {};
@@ -25,4 +25,3 @@ const p = await poolAccounts(env, [pool]);
 console.log("pool", JSON.stringify([...p]));
 console.log("solUsd", await solUsd());
 const first = a.get(mints[0]);
-console.log("uriImage null for junk:", await uriImage("ftp://x"));

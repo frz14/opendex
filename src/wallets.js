@@ -1,11 +1,8 @@
-// Per-coin wallet stats for makers / buyers / sellers / top traders / dev activity. Memory only, main-venue trades only.
-// Counts are exact for a window when every wallet active in it still has an entry: nothing evicted or aged out inside it,
-// and the indexer was up for all of it. Otherwise that window is null.
+// Per-coin wallet totals (top traders, dev activity, bot volume) and lean makers / buyers / sellers counts. Memory only, main-venue trades only.
+// A window is answered only when nothing was evicted or aged out inside it and the indexer was up for all of it. Otherwise it is null.
+import { WINDOWS } from "./agg.js";
 export const WALLET_RETAIN = 6 * 3600;
-// Measured (Node 26, 200k synthetic entries, 44-char key + 9-number object): 261 bytes per entry, so 130k entries = 34 MB, plus ~4 MB of overshoot
-// between the 2-minute prunes = ~38 MB. At ~8,500 trades/min the cap is reached inside the hour, so makersWindow shrinks under load.
-export const WALLET_CAP = 80_000; // top traders only now (makers moved to Makers below), so ~21 MB
-const WINDOWS = { m5: 300, h1: 3600, h6: 21600, h24: 86400 };
+export const WALLET_CAP = 80_000; // measured 261 bytes per entry (Node 26, 200k entries): ~21 MB. At ~8,500 trades/min the cap is reached inside the hour
 
 export class WalletStats {
   constructor(startedAt, cap = WALLET_CAP, retain = WALLET_RETAIN) {
@@ -30,28 +27,6 @@ export class WalletStats {
   window(now) { return Math.max(0, Math.min(this.retain, now - Math.max(this.startedAt, this.horizon))); }
   /** Unix second the complete history starts at. */
   since(now) { return now - this.window(now); }
-
-  /** { m5: { makers, buyers, sellers }, ... } with nulls for windows we can't answer exactly. */
-  counts(mint, now) {
-    const win = this.window(now);
-    const out = {}, acc = [];
-    for (const [k, w] of Object.entries(WINDOWS)) {
-      out[k] = w <= win ? { makers: 0, buyers: 0, sellers: 0 } : { makers: null, buyers: null, sellers: null };
-      if (w <= win) acc.push([now - w, out[k]]);
-    }
-    const m = this.byMint.get(mint);
-    if (m && acc.length) {
-      for (const e of m.values()) {
-        for (const [from, o] of acc) {
-          const b = e.lastBuy >= from, sl = e.lastSell >= from;
-          if (b) o.buyers++;
-          if (sl) o.sellers++;
-          if (b || sl) o.makers++;
-        }
-      }
-    }
-    return out;
-  }
 
   entries(mint) { return this.byMint.get(mint); }
 

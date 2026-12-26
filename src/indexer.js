@@ -1,14 +1,15 @@
 // The one Durable Object: holds the Helius log stream, builds candles and stats, stores coins and profiles in its SQLite.
 // Writes are one candle row per coin per closed minute (spike: ~420 coins trade per minute), never one per trade.
+import { tickerKey } from "../public/js/text.js";
 import { DurableObject } from "cloudflare:workers";
 import { PUMP, PUMPSWAP, WSOL, parseNotification } from "./decode.js";
-import { Minutes, priceSol, windows, rollup, hourlyCloses } from "./agg.js";
+import { WINDOWS, MIN_FILL, Minutes, priceSol, windows, rollup, hourlyCloses } from "./agg.js";
 import { WalletStats, Makers } from "./wallets.js";
 import { rpc, rpcUrl, assetsBatch, poolAccounts, solUsd as fetchSolUsd, metaJson, cleanMeta, linkKey } from "./chain.js";
 import { verifyProfile } from "./profile.js";
-import { RANGES, FLAGS } from "../public/js/filterspec.js";
+import { matcher } from "../public/js/filterspec.js";
 import { bondingCurve, canonicalPool } from "./pda.js";
-import { listed, trendScore, compareRank, suspectSelf, tickerOwners, tickerKey, churnShare, earlyHold, mayEdit, HOLDER_BPS, SHARED_AUTHORITIES } from "./rules.js";
+import { listed, trendScore, compareRank, suspectSelf, tickerOwners, churnShare, earlyHold, mayEdit, HOLDER_BPS, SHARED_AUTHORITIES } from "./rules.js";
 
 const DAY = 86400;
 const TICK_MS = 5000;
@@ -24,8 +25,8 @@ const HOLDER_RECHECK = 3600; // a coin's holders are read again after this many 
 const STATS_EVERY = 300; // seconds between rebuilds of creator history and reused-link sets (SQL only)
 const LINKS_PER_TICK = 4; // listed coins whose metadata links are read per tick (IPFS gateways, no RPC)
 const HOLDERS_BUDGET = 12; // fresh holder fetches per minute for the whole DO (each is 2-3 RPC calls)
+const BALANCE_BUDGET = 30; // wallet balance reads per minute for the whole DO (each is 2 RPC calls); the coin's own authorities never need one
 const TRADERS_TTL = 5000;
-const WINDOWS = { m5: 300, h1: 3600, h6: 21600, h24: DAY };
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -55,7 +56,12 @@ export class Indexer extends DurableObject {
     this.wallets = new WalletStats(this.h.startedAt); // top traders and dev activity
     this.makers = new Makers(this.h.startedAt); // makers / buyers / sellers counts
     this.holderCache = new Map(); // mint -> { at, p }
-    this.holderFetches = []; // start times (ms) of fresh holder fetches in the last minute
+    this.spent = { holders: [], balance: [] }; // start times (ms) in the last minute, per budget
+    this.fails = 0; this.retryAt = 0; // stream reconnect back-off
+    this.askedAt = 0; // last time someone read a list or a coin: the stream sleeps when nobody does
+    this.idleSecs = 60 * (Number(env.STREAM_IDLE_MIN) || 0); // 0 = always on
+    this.dayLimit = 1e6 * (Number(env.STREAM_MB_PER_DAY) || 0); // 0 = no limit
+    this.used = { day: 0, bytes: 0 };
     this.sums = null; // { at, rows } all coin summaries, shared by every tab
     this.tradersCache = new Map(); // mint -> { at, r }
     ctx.blockConcurrencyWhile(async () => {
@@ -64,6 +70,10 @@ export class Indexer extends DurableObject {
       for (const r of this.sql.exec("SELECT pool, base, quote, coin_creator FROM pools")) this.pools.set(r.pool, { baseMint: r.base, quoteMint: r.quote, coinCreator: r.coin_creator });
       const since = now() - DAY;
       for (const r of this.sql.exec("SELECT DISTINCT mint FROM candles WHERE t >= ?", since)) this.recompute.add(r.mint);
+      const [day, bytes] = String(this.kv("streamUsed") || "0:0").split(":").map(Number);
+      this.used = { day, bytes };
+      // the queue is memory only: coins still waiting for their metadata when we stopped
+      for (const r of this.sql.exec("SELECT mint FROM coins WHERE meta_at IS NULL AND meta_tries < 3 AND coalesce(last_t, first_seen) >= ?", since)) this.metaQueue.add(r.mint);
       if (!(await ctx.storage.getAlarm())) await ctx.storage.setAlarm(Date.now() + 100);
     });
   }
@@ -93,25 +103,28 @@ export class Indexer extends DurableObject {
     this.sql.exec("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, String(v));
   }
 
-  /** Once: graduated pump coins that took a fake pool before the canonical-pool rule leave the lists until their real pool trades. */
-  canonFix() {
-    let n = 0;
-    for (const r of this.sql.exec("SELECT mint, pool FROM coins WHERE pool IS NOT NULL AND (source = 'pump' OR mint LIKE '%pump')").toArray()) {
-      if (r.pool === canonicalPool(r.mint)) continue;
-      this.sql.exec("UPDATE coins SET pool = NULL, price_sol = NULL, liq_sol = NULL WHERE mint = ?", r.mint);
-      this.sql.exec("DELETE FROM candles WHERE mint = ?", r.mint);
-      this.live.delete(r.mint);
-      this.coins.delete(r.mint);
-      n++;
-    }
-    this.listCache.clear();
-    this.kv("canonFix1", n);
-    console.log("canonFix", n);
-  }
-
   // ---------- stream ----------
+  /** Why the stream is off on purpose, or null: "idle" (nobody is looking) or "limit" (today's data is used up). */
+  resting(t = now()) {
+    const day = Math.floor(t / DAY);
+    if (this.used.day !== day) this.used = { day, bytes: 0 };
+    if (this.dayLimit && this.used.bytes >= this.dayLimit) return "limit";
+    return this.idleSecs && t - this.askedAt > this.idleSecs ? "idle" : null;
+  }
+  /** Someone is reading: wakes a sleeping stream now instead of at the next slow tick. */
+  touch() {
+    const asleep = this.resting() === "idle";
+    this.askedAt = now();
+    if (asleep) this.ctx.storage.setAlarm(Date.now() + 10);
+  }
+  hangUp() {
+    try { this.ws?.close(); } catch { /* already gone */ }
+    this.ws = null;
+    this.h.connected = false;
+  }
   async connect() {
-    if (this.ws) return;
+    if (this.ws || now() < this.retryAt) return;
+    this.retryAt = now() + Math.min(300, 5 * 2 ** this.fails++); // 5 s, 10 s ... 5 min until events arrive again
     const url = rpcUrl(this.env);
     if (!url) throw new Error("SOLANA_RPC_URL is not set");
     const res = await fetch(url, { headers: { Upgrade: "websocket" }, signal: AbortSignal.timeout(10_000) });
@@ -129,12 +142,19 @@ export class Indexer extends DurableObject {
   }
 
   onMessage(raw) {
+    this.used.bytes += raw.length;
+    if (this.dayLimit && this.used.bytes >= this.dayLimit && this.ws) this.hangUp();
     const d = JSON.parse(raw);
     if (d.error) { this.h.error = `subscribe: ${String(d.error.message || d.error.code).slice(0, 120)}`; return; }
     const r = d.params?.result;
     if (!r?.value) return;
-    this.h.lastEventAt = now();
+    const t = now();
+    // Trades made while we weren't listening are missing, so "every wallet in the last hour" can only be said from here on.
+    if (t - this.h.lastEventAt > 60) this.wallets.horizon = this.makers.horizon = t;
+    this.h.lastEventAt = t;
     this.h.events++;
+    this.fails = 0;
+    this.h.error = null;
     if (r.value.err) { this.h.dropped.failed++; return; }
     this.ingest({ signature: r.value.signature, slot: r.context?.slot, logs: r.value.logs || [] });
   }
@@ -179,12 +199,14 @@ export class Indexer extends DurableObject {
   addTrade(t) {
     const coin = this.ensureCoin(t.mint, t.source);
     let l = this.live.get(t.mint);
-    if (!l) { l = { ring: [], win: null, first: null, pools: new Map() }; this.live.set(t.mint, l); }
+    if (!l) { l = { ring: [], pools: new Map() }; this.live.set(t.mint, l); }
     if (!this.isMain(coin, l, t)) { this.h.dropped.sidePool++; return; }
     this.h.trades = (this.h.trades || 0) + 1;
     // Prices are kept in SOL per raw unit (decimals 0), so a coin whose decimals are not fetched yet is never stored wrong.
-    if (!this.minutes.add(t, 0)) { this.h.dropped.late++; return; }
-    l.price = priceSol(t, 0);
+    // A dust fill is counted, but its price is rounding noise, so the coin keeps the price it had.
+    const price = t.sol < MIN_FILL && l.price ? l.price : priceSol(t, 0);
+    if (!this.minutes.add(t, 0, price)) { this.h.dropped.late++; return; }
+    l.price = price;
     l.first ??= l.price;
     l.liqSol = t.liqSol / 1e9;
     if (t.source === "pump" && t.rTok != null) l.rTok = t.rTok;
@@ -247,22 +269,25 @@ export class Indexer extends DurableObject {
   async alarm() {
     const t = now();
     // No event for 30 s (dead socket, or a subscription Helius refused): drop it and connect again in this same tick.
-    if (this.h.connected && t - Math.max(this.h.lastEventAt, this.h.connectedAt || 0) > 30) { try { this.ws.close(); } catch {} this.ws = null; this.h.connected = false; }
-    if (!this.kv("canonFix1")) await this.step(t, "canonFix", () => this.canonFix());
-    try { await this.connect(); } catch (e) { this.h.error = String(e.message).replace(/api-key=[^&\s]+/g, "api-key=***"); console.error("connect", this.h.error); }
+    if (this.h.connected && t - Math.max(this.h.lastEventAt, this.h.connectedAt || 0) > 30) this.hangUp();
+    const rest = this.resting(t);
+    if (rest) { this.hangUp(); this.fails = this.retryAt = 0; }
+    else try { await this.connect(); } catch (e) { this.h.error = String(e.message).replace(/api-key=[^&\s]+/g, "api-key=***"); console.error("connect", this.h.error); }
     await this.step(t, "closeMinutes", () => this.closeMinutes(t));
-    await this.step(t, "pools", () => this.resolvePools());
-    await this.step(t, "images", () => this.fetchImages());
-    if (t - this.lastMeta >= META_EVERY) { this.lastMeta = t; await this.step(t, "meta", () => this.fetchMeta()); await this.step(t, "solUsd", () => this.refreshSolUsd()); }
+    if (!rest) await this.step(t, "pools", () => this.resolvePools());
+    if (!rest) await this.step(t, "images", () => this.fetchImages());
+    if (!rest && t - this.lastMeta >= META_EVERY) { this.lastMeta = t; await this.step(t, "meta", () => this.fetchMeta()); }
+    if (t - (this.lastSol || 0) >= META_EVERY) { this.lastSol = t; await this.step(t, "solUsd", () => this.refreshSolUsd()); }
     await this.step(t, "recompute", () => this.recomputeSome(t, 1500));
     if (t - (this.lastStats || 0) >= STATS_EVERY) { this.lastStats = t; await this.step(t, "stats", () => this.refreshStats()); }
-    await this.step(t, "links", () => this.backfillLinks(t));
-    if (t - (this.lastHolderCheck || 0) >= HOLDER_CHECK_EVERY) { this.lastHolderCheck = t; await this.step(t, "holderCheck", () => this.holderCheck(t)); }
+    if (!rest) await this.step(t, "links", () => this.backfillLinks(t));
+    if (!rest && t - (this.lastHolderCheck || 0) >= HOLDER_CHECK_EVERY) { this.lastHolderCheck = t; await this.step(t, "holderCheck", () => this.holderCheck(t)); }
     if (t - this.lastSlide >= 120) { this.lastSlide = t; for (const m of this.live.keys()) this.recompute.add(m); this.wallets.prune(t); this.makers.prune(t); this.tradersCache.clear(); } // windows slide with no new trades
     if (t - this.lastSweep >= 600) { this.lastSweep = t; await this.step(t, "sweep", () => this.sweep(t)); }
     this.h.minuteEvents.push([t, this.h.events, this.h.trades || 0]);
     while (this.h.minuteEvents.length && this.h.minuteEvents[0][0] < t - 60) this.h.minuteEvents.shift();
-    await this.ctx.storage.setAlarm(Date.now() + TICK_MS);
+    this.kv("streamUsed", `${this.used.day}:${this.used.bytes}`); // a restart must not reset the day's limit
+    await this.ctx.storage.setAlarm(Date.now() + (rest ? 60_000 : TICK_MS));
   }
   async step(t, name, f) { try { await f(); } catch (e) { console.error(name, e.stack || e); } }
 
@@ -305,7 +330,7 @@ export class Indexer extends DurableObject {
       if (!l) {
         const c = this.sql.exec("SELECT price_sol, liq_sol, last_t, r_tok FROM coins WHERE mint = ?", mint).toArray()[0] || {};
         const last = candles[candles.length - 1];
-        l = { ring: [], price: c.price_sol ?? last.c, liqSol: c.liq_sol ?? 0, lastT: c.last_t ?? last.t, first: candles[0].o, rTok: c.r_tok ?? undefined };
+        l = { ring: [], pools: new Map(), price: c.price_sol ?? last.c, liqSol: c.liq_sol ?? 0, lastT: c.last_t ?? last.t, first: candles[0].o, rTok: c.r_tok ?? undefined };
         this.live.set(mint, l);
       }
       const w = windows(candles, t, null);
@@ -327,6 +352,10 @@ export class Indexer extends DurableObject {
     // Coins with no trade in 7 days and no profile leave the table, so it doesn't grow forever (pump makes ~20k a day).
     this.sql.exec("DELETE FROM coins WHERE coalesce(last_t, first_seen) < ? AND mint NOT IN (SELECT mint FROM profiles)", t - 7 * DAY);
     this.coins.clear();
+    if (Number(this.kv("poolsSwept") || 0) < t - DAY) { // daily: a pool swept too early costs one account read when it trades again
+      this.kv("poolsSwept", t);
+      for (const r of this.sql.exec("DELETE FROM pools WHERE base NOT IN (SELECT mint FROM coins) AND quote NOT IN (SELECT mint FROM coins) RETURNING pool").toArray()) this.pools.delete(r.pool);
+    }
     for (const l of this.live.values()) if ((l.lastT || 0) < t - 3600 && l.ring.length) l.ring = []; // memory: trades shown only for coins active this hour
   }
 
@@ -404,20 +433,28 @@ export class Indexer extends DurableObject {
   async fetchMeta() {
     if (!this.metaQueue.size) return;
     const mints = [...this.metaQueue].slice(0, 1000);
-    mints.forEach((m) => this.metaQueue.delete(m));
-    const got = await assetsBatch(this.env, mints);
-    for (const mint of mints) {
-      const a = got.get(mint);
-      if (!a) {
-        const r = this.sql.exec("UPDATE coins SET meta_tries = meta_tries + 1 WHERE mint = ? RETURNING meta_tries", mint).toArray()[0];
-        if (r && r.meta_tries < 3) this.metaQueue.add(mint);
-        continue;
-      }
-      this.sql.exec(`UPDATE coins SET name = coalesce(name, ?), symbol = coalesce(symbol, ?), image = coalesce(image, ?), uri = coalesce(uri, ?), decimals = ?, supply = ?,
-          update_auth = ?, mint_auth = ?, freeze_auth = ?, mutable = ?, meta_at = ? WHERE mint = ?`,
-        a.name ?? null, a.symbol ?? null, a.image ?? null, a.uri ?? null, a.decimals ?? 6, a.supply ?? null, a.updateAuthority ?? null, a.mintAuthority ?? null, a.freezeAuthority ?? null, a.mutable ? 1 : 0, now(), mint);
-      this.coins.delete(mint);
+    const got = await assetsBatch(this.env, mints); // throws when the RPC fails: the queue keeps them all
+    for (const mint of mints) if (this.storeAsset(mint, got.get(mint))) this.metaQueue.delete(mint);
+  }
+
+  /** Keeps what DAS said about a coin (undefined = it doesn't know it). False while it's worth asking again. */
+  storeAsset(mint, a) {
+    this.coins.delete(mint);
+    if (!a) {
+      const r = this.sql.exec("UPDATE coins SET meta_tries = meta_tries + 1 WHERE mint = ? RETURNING meta_tries", mint).toArray()[0];
+      return !r || r.meta_tries >= 3;
     }
+    this.sql.exec(`UPDATE coins SET name = coalesce(name, ?), symbol = coalesce(symbol, ?), image = coalesce(image, ?), uri = coalesce(uri, ?), decimals = ?, supply = ?,
+        update_auth = ?, mint_auth = ?, freeze_auth = ?, mutable = ?, meta_at = ? WHERE mint = ?`,
+      a.name ?? null, a.symbol ?? null, a.image ?? null, a.uri ?? null, a.decimals ?? 6, a.supply ?? null, a.updateAuthority ?? null, a.mintAuthority ?? null, a.freezeAuthority ?? null, a.mutable ? 1 : 0, now(), mint);
+    return true;
+  }
+
+  /** A coin with its on-chain metadata, read now if the batch hasn't got to it yet. At most 3 reads per coin DAS doesn't know. */
+  async withAsset(c) {
+    if (c.meta_at || c.meta_tries >= 3) return c;
+    this.storeAsset(c.mint, (await assetsBatch(this.env, [c.mint])).get(c.mint));
+    return this.ensureCoinRead(c.mint);
   }
 
   async refreshSolUsd() {
@@ -463,7 +500,7 @@ export class Indexer extends DurableObject {
     return {
       mint, name: c.name || null, symbol: c.symbol || null, image: c.image || null, source: c.source, complete: !!c.complete,
       createdAt: c.created_at || null, firstSeen: c.first_seen, priceSol: l.price * k, priceUsd: l.price * k * usd, mcapUsd: c.supply ? l.price * c.supply * usd : l.price * k * 1e9 * usd, liqUsd: (l.liqSol || 0) * 2 * usd,
-      change, vol, txns, score: trendScore(rs), listed: listed(rs), profile: this.hasProfile(mint),
+      decimals: knownDecimals(c), change, vol, txns, score: trendScore(rs), listed: listed(rs), profile: this.hasProfile(mint),
       makers, curvePct, top10Pct: c.top10 ?? null, devPct: c.dev_pct ?? early?.devPct ?? null, sniperPct: early?.sniperPct ?? null,
       botPct: churn == null ? null : churn * 100, devCoins: ds?.[0] ?? null, devGrads: ds?.[1] ?? null,
       revoked: c.meta_at ? !c.mint_auth && !c.freeze_auth : c.source === "pump" ? true : null, // pump.fun mints are made without either
@@ -473,13 +510,10 @@ export class Indexer extends DurableObject {
     };
   }
 
-  // Coins first seen before uri was stored get it from Helius once, on the first request.
   async metaUri(mint) {
     const c = this.ensureCoinRead(mint);
     if (!c || c.uri) return c?.uri || null;
-    const uri = (await assetsBatch(this.env, [mint]).catch(() => new Map())).get(mint)?.uri;
-    if (uri) { this.sql.exec("UPDATE coins SET uri = ? WHERE mint = ?", uri, mint); this.coins.delete(mint); }
-    return uri || null;
+    return (await this.withAsset(c).catch(() => null))?.uri || null;
   }
 
   imageUrl(mint) {
@@ -514,6 +548,7 @@ export class Indexer extends DurableObject {
   }
 
   list({ tab = "trending", window = "h24", limit = 50, offset = 0, filters = {}, mints = null }) {
+    this.touch();
     const t = now();
     const meta = { solUsd: this.solUsd, updatedAt: t };
     if (mints) {
@@ -536,23 +571,9 @@ export class Indexer extends DurableObject {
       this.listCache.set(key, all);
     }
     const f = filters;
-    const ranges = RANGES.map((s) => [GET[s.k], f["min" + s.k], f["max" + s.k]]).filter(([, lo, hi]) => lo != null || hi != null);
-    const flags = FLAGS.filter((x) => f[x.k] && FLAG_OK[x.k]).map((x) => FLAG_OK[x.k]);
-    const rows = all.rows.filter((r) => {
-      if (!f.suspect && r.suspect.length) return false; // fake-coin filter, on unless asked off
-      for (const [get, lo, hi] of ranges) { const v = get(r, window, t); if (v == null || !(lo == null || v >= lo) || !(hi == null || v <= hi)) return false; }
-      for (const ok of flags) if (!ok(r)) return false;
-      if (f.venue) { const onCurve = r.source === "pump" && !r.complete; if ((f.venue === "curve") !== onCurve) return false; }
-      if (f.launch && (f.launch === "pump") !== (r.source === "pump")) return false;
-      if (f.q || f.ex) {
-        const hay = ((r.name || "") + " " + (r.symbol || "")).toLowerCase();
-        if (f.q && !f.q.some((w) => hay.includes(w))) return false;
-        if (f.ex?.some((w) => hay.includes(w))) return false;
-      }
-      return true;
-    });
+    const ok = matcher(f, window, t), rows = all.rows.filter((r) => (f.suspect || !r.suspect.length) && ok(r)); // likely fakes are out unless asked for
     const hidden = f.suspect ? 0 : all.rows.reduce((n, r) => n + (r.suspect.length > 0), 0); // before the user's own filters
-    return { coins: rows.slice(offset, offset + limit).map(strip), total: rows.length, hidden, ...meta };
+    return { coins: rows.slice(offset, offset + limit).map(strip), total: rows.length, of: all.rows.length - hidden, hidden, ...meta };
   }
 
   search(q) {
@@ -560,13 +581,14 @@ export class Indexer extends DurableObject {
     if (!q) return { coins: [] };
     // No ESCAPE clause, so SQLite uses the NOCASE indexes (EXPLAIN: MULTI-INDEX OR); wildcards are dropped instead.
     const like = q.replace(/[%_]/g, "") + "%";
-    const mints = this.sql.exec("SELECT mint FROM coins WHERE mint = ? OR symbol LIKE ? OR name LIKE ? LIMIT 200", q, like, like).toArray().map((r) => r.mint);
+    const mints = this.sql.exec("SELECT mint FROM coins WHERE mint = ? OR symbol LIKE ? OR name LIKE ? ORDER BY liq_sol DESC LIMIT 200", q, like, like).toArray().map((r) => r.mint);
     const t = now();
     const rows = mints.map((m) => this.judged(this.summary(m, t))).filter(Boolean).sort((a, b) => (a.suspect.length > 0) - (b.suspect.length > 0) || b.vol.h24 - a.vol.h24).slice(0, 20); // coins the filter trusts first
     return { coins: rows.map(strip) };
   }
 
   coin(mint) {
+    this.touch();
     const c = this.ensureCoinRead(mint);
     if (!c) return null;
     const s = this.summary(mint);
@@ -598,7 +620,8 @@ export class Indexer extends DurableObject {
     if (devSells) flags.push({ id: "devSold", level: "warn", text: boughtTok > 0 ? `The creator has sold ${Math.min(100, Math.round((soldTok / boughtTok) * 100))}% of what they bought in the time we've watched.` : "The creator has sold in the time we've watched." });
     const base = s ? strip(s) : { mint, name: c.name, symbol: c.symbol, image: c.image, source: c.source, complete: !!c.complete, createdAt: c.created_at || null, firstSeen: c.first_seen };
     return {
-      coin: { ...base, stats, decimals: c.decimals ?? 6, supply: c.supply ?? null, creator: c.creator || null, origCreator: c.orig_creator || null, updateAuthority: c.update_auth || null,
+      // 6 is only a guess until the coin's metadata is read, except for coins pump.fun made: a swap must not be built on a guess
+      coin: { ...base, stats, decimals: knownDecimals(c), supply: c.supply ?? null, creator: c.creator || null, origCreator: c.orig_creator || null, updateAuthority: c.update_auth || null,
         mintAuthority: c.mint_auth || null, freezeAuthority: c.freeze_auth || null, pool: c.pool || null, curve: c.curve || null, reservesSol: l?.liqSol ?? null },
       profile: p, flags,
     };
@@ -643,19 +666,22 @@ export class Indexer extends DurableObject {
     return r;
   }
 
+  /** Counts one RPC-costing read against its per-minute budget. False when the budget is used up. */
+  spend(name, max) {
+    const t = Date.now(), a = (this.spent[name] = this.spent[name].filter((x) => x > t - 60_000));
+    return a.length < max && !!a.push(t);
+  }
+
   /** Top 20 token accounts with owners, cached 60 s per coin (the promise is cached, so a refresh storm is one RPC round). */
   async holders(mint) {
     const c = this.ensureCoinRead(mint);
     if (!c) return { status: 404, error: "We haven't seen this coin trade yet." };
     let h = this.holderCache.get(mint);
     if (!h || h.at < Date.now() - HOLDERS_TTL) {
-      const t0 = Date.now();
-      this.holderFetches = this.holderFetches.filter((x) => x > t0 - 60_000);
-      if (this.holderFetches.length >= HOLDERS_BUDGET) { // over budget: a stale answer if we have one
+      if (!this.spend("holders", HOLDERS_BUDGET)) { // over budget: a stale answer if we have one
         if (h) { try { return await h.p; } catch {} }
         return { status: 503, error: "Holder data is busy, try again in a minute." };
       }
-      this.holderFetches.push(t0);
       h = { at: Date.now(), p: this.fetchHolders(c) };
       this.holderCache.set(mint, h);
       h.p.catch(() => { if (this.holderCache.get(mint) === h) this.holderCache.delete(mint); });
@@ -695,7 +721,7 @@ export class Indexer extends DurableObject {
     const accts = (big?.value || []).slice(0, 20);
     const accounts = accts.length ? (await rpc(this.env, "getMultipleAccounts", [accts.map((a) => a.address), { encoding: "jsonParsed" }]))?.value || [] : [];
     const dec = sup?.value?.decimals ?? c.decimals ?? 6, supply = Number(sup?.value?.amount) || c.supply || 0;
-    const curve = c.curve || (c.source === "pump" ? await bondingCurve(c.mint) : null); // coins first seen trading have no CreateEvent
+    const curve = c.curve || (c.source === "pump" ? bondingCurve(c.mint) : null); // coins first seen trading have no CreateEvent
     const holders = accts.map((a, i) => {
       const owner = accounts[i]?.data?.parsed?.info?.owner ?? null;
       const amount = Number(a.amount) / 10 ** dec;
@@ -708,10 +734,10 @@ export class Indexer extends DurableObject {
   }
 
   health() {
-    const t = now();
+    const t = now(), rest = this.resting(t);
     const m = this.h.minuteEvents;
     return {
-      connected: this.h.connected, lastEventAt: this.h.lastEventAt, lagSec: this.h.lastEventAt ? t - this.h.lastEventAt : null,
+      connected: this.h.connected, resting: rest, streamMbToday: Math.round(this.used.bytes / 1e5) / 10, lastEventAt: this.h.lastEventAt, lagSec: this.h.lastEventAt ? t - this.h.lastEventAt : null,
       eventsPerMin: m.length > 1 ? Math.round(((m[m.length - 1][1] - m[0][1]) * 60) / Math.max(1, m[m.length - 1][0] - m[0][0])) : 0,
       tradesPerMin: m.length > 1 ? Math.round(((m[m.length - 1][2] - m[0][2]) * 60) / Math.max(1, m[m.length - 1][0] - m[0][0])) : 0,
       coinsTracked: this.live.size, startedAt: this.h.startedAt, openMinutes: this.minutes.size(), pendingPools: this.pending.size,
@@ -736,31 +762,23 @@ export class Indexer extends DurableObject {
     const mint = typeof body?.mint === "string" ? body.mint : "";
     let c = this.ensureCoinRead(mint);
     if (!c) return { status: 404, error: "We haven't seen this coin trade yet. Listing is automatic once it trades on pump.fun or PumpSwap." };
-    // Check the signature and fields first (as if the signer were an authority), so junk POSTs cost no Helius call.
+    // Check everything that needs no RPC first, as if the signer were an authority, so junk and replayed POSTs cost nothing.
     const pre = await verifyProfile(body, [body.signer], 0, now());
-    if (!pre.ok && pre.status !== 403) return { status: pre.status, error: pre.error };
-    const known = [c.creator, c.orig_creator, c.update_auth, c.mint_auth];
-    if (!c.meta_at && !known.includes(body.signer)) { // authorities may not be fetched yet
-      const a = (await assetsBatch(this.env, [mint])).get(mint);
-      if (a) {
-        this.sql.exec("UPDATE coins SET update_auth = ?, mint_auth = ?, freeze_auth = ?, mutable = ?, meta_at = ? WHERE mint = ?", a.updateAuthority ?? null, a.mintAuthority ?? null, a.freezeAuthority ?? null, a.mutable ? 1 : 0, now(), mint);
-        this.coins.delete(mint);
-        c = this.ensureCoinRead(mint);
-      }
-    }
-    const roles = [["creator", c.creator], ["creator", c.orig_creator], ["updateAuthority", c.update_auth], ["mintAuthority", c.mint_auth]].filter(([, a]) => a);
-    const prev = this.sql.exec("SELECT issued FROM profiles WHERE mint = ?", mint).toArray()[0]?.issued || 0;
-    // not an authority: it may still sign as a holder of 0.1%+, read on chain now (2 RPC calls, only for a valid signature)
+    if (!pre.ok) return { status: pre.status, error: pre.error };
     let holding;
-    if (!roles.some(([, a]) => a === body.signer)) {
-      try { holding = await this.holding(mint, body.signer); } catch { return { status: 502, error: "We couldn't read this wallet's balance just now. Try again in a minute." }; }
+    if (!roleOf(c, body.signer)) { // its authorities may not be fetched yet; failing that, it may sign as a holder of 0.1%+
+      try {
+        c = await this.withAsset(c);
+        if (!roleOf(c, body.signer)) holding = await this.holding(mint, body.signer);
+      } catch { return { status: 502, error: "We couldn't read this wallet's balance just now. Try again in a minute." }; }
     }
-    const r = await verifyProfile(body, roles.map(([, a]) => a), prev, now(), holding);
+    const role = roleOf(c, body.signer);
+    const prev = this.sql.exec("SELECT issued FROM profiles WHERE mint = ?", mint).toArray()[0]?.issued || 0;
+    const r = await verifyProfile(body, role ? [body.signer] : [], prev, now(), holding);
     if (!r.ok) return { status: r.status, error: r.error };
     // Another save may have landed while we awaited; re-check against the stored one, with no await before the write.
     const latest = this.sql.exec("SELECT issued FROM profiles WHERE mint = ?", mint).toArray()[0]?.issued || 0;
     if (!(r.profile.issued > latest)) return { status: 403, error: "A newer update for this coin is already saved." };
-    const role = roles.find(([, a]) => a === r.profile.signer)?.[0];
     const profile = { ...r.profile, role: role || "holder", ...(role ? {} : { holdingPct: pctOf(holding) }) };
     this.sql.exec("INSERT INTO profiles (mint, json, banner, issued) VALUES (?, ?, ?, ?) ON CONFLICT(mint) DO UPDATE SET json = excluded.json, banner = excluded.banner, issued = excluded.issued",
       mint, JSON.stringify(profile), r.bannerBytes || null, profile.issued);
@@ -770,6 +788,7 @@ export class Indexer extends DurableObject {
 
   /** A wallet's balance of a coin and the coin's supply, raw units as BigInts, from the chain. Token-2022 included. */
   async holding(mint, wallet) {
+    if (!this.spend("balance", BALANCE_BUDGET)) throw new Error("balance reads are over budget");
     const [accts, sup] = await Promise.all([
       rpc(this.env, "getTokenAccountsByOwner", [wallet, { mint }, { encoding: "jsonParsed" }]),
       rpc(this.env, "getTokenSupply", [mint]),
@@ -783,7 +802,7 @@ export class Indexer extends DurableObject {
   async signer(mint, wallet) {
     const c = this.ensureCoinRead(mint);
     if (!c) return null;
-    const role = [["creator", c.creator], ["creator", c.orig_creator], ["updateAuthority", c.update_auth], ["mintAuthority", c.mint_auth]].find(([, a]) => a && a === wallet)?.[0];
+    const role = roleOf(c, wallet);
     if (role && !SHARED_AUTHORITIES.has(wallet)) return { role, canSign: true };
     const h = await this.holding(mint, wallet);
     return { role: "holder", holdingPct: pctOf(h), needPct: HOLDER_BPS / 100, canSign: mayEdit(wallet, [], h.balance, h.supply) };
@@ -796,20 +815,9 @@ export class Indexer extends DurableObject {
   }
 }
 
-// How each range filter in public/js/filterspec.js reads a coin summary. null = unknown, which never passes.
-export const GET = {
-  Liq: (r) => r.liqUsd, Mcap: (r) => r.mcapUsd, Vol: (r, w) => r.vol[w], Net: (r, w) => r._buyVol[w] - r._sellVol[w],
-  Txns: (r, w) => r.txns[w].buys + r.txns[w].sells, Buys: (r, w) => r.txns[w].buys, Sells: (r, w) => r.txns[w].sells, Makers: (r, w) => r.makers[w],
-  Change: (r, w) => r.change[w], Curve: (r) => r.curvePct, Age: (r, w, t) => (r.createdAt ? (t - r.createdAt) / 60 : null),
-  Grad: (r, w, t) => (r.completedAt ? (t - r.completedAt) / 60 : null), Top10: (r) => r.top10Pct, Dev: (r) => r.devPct, Snipers: (r) => r.sniperPct,
-  Bot: (r) => r.botPct, DevCoins: (r) => r.devCoins, DevGrads: (r) => r.devGrads,
-};
-const FLAG_OK = {
-  revoked: (r) => r.revoked === true, profile: (r) => r.profile,
-  social: (r) => !!(r.links && (r.links.x || r.links.telegram || r.links.website)), x: (r) => !!r.links?.x, tg: (r) => !!r.links?.telegram, web: (r) => !!r.links?.website,
-  original: (r) => r.originalLinks === true && !!(r.links.x || r.links.telegram || r.links.website),
-};
-
+/** Which of the coin's authorities a wallet is, or null. */
+const roleOf = (c, w) => (!w ? null : w === c.creator || w === c.orig_creator ? "creator" : w === c.update_auth ? "updateAuthority" : w === c.mint_auth ? "mintAuthority" : null);
+const knownDecimals = (c) => (c.meta_at || c.curve || c.source === "pump" ? c.decimals ?? 6 : null); // null: nobody has read them yet
 const pctOf = (h) => (h && h.supply > 0n ? Number((h.balance * 1_000_000n) / h.supply) / 10_000 : 0); // %, 4 decimals
 
 function strip(s) {

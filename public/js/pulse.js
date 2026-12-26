@@ -1,6 +1,6 @@
 // Pulse: three live columns, the way Axiom and GMGN show a launchpad. New coins, coins near the end of their curve,
 // and coins that just graduated. A column holds still while the pointer is over it.
-import { api, $, el, avatar, price, usd, count, pct, age, ago, every, icon, serverNow, symbolOf, nameOf, onCurve, starBtn } from "./common.js";
+import { site, api, $, el, avatar, price, usd, count, pct, age, ago, every, icon, serverNow, symbolOf, nameOf, onCurve, starBtn } from "./common.js";
 
 const COLS = [
   ["new", "New", "sprout", "m5", "No coins yet. They appear here the moment they trade."],
@@ -9,7 +9,7 @@ const COLS = [
 ];
 
 export function mount(root, { signal }) {
-  document.title = "Pulse · opendex";
+  document.title = `Pulse · ${site.name}`;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const wrap = el("div", { class: "pulse", "data-col": "new" });
   const tabs = el("div", { class: "seg", role: "group", "aria-label": "Column" },
@@ -84,6 +84,7 @@ export function mount(root, { signal }) {
         if (firstDraw) { list.replaceChildren(el("li", { class: "one-line none", text: `Couldn't load this column. ${e.message}` })); }
         return;
       }
+      if (signal.aborted) return;
       if (hold && !firstDraw) waiting = coins; else draw(coins);
     }, signal);
   }

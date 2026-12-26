@@ -1,11 +1,12 @@
 // Candles and rolling windows. Pure and in memory; the caller persists closed minutes.
 
 export const WINDOWS = { m5: 300, h1: 3600, h6: 21600, h24: 86400 };
+export const MIN_FILL = 1000; // lamports: under this, rounding to a whole lamport sets the fill price (1 raw token always costs at least 1)
 
-/** SOL per whole token at the trade's own fill. Reserves are the fallback for a zero-size fill: on some pump curves the
+/** SOL per whole token at the trade's own fill. Reserves are the fallback for a dust fill: on some pump curves the
  *  virtual reserves sit 10-25% off the real fill price (fixture, 47 of 112 trades), so they are never the first choice. */
 export const priceSol = (t, decimals = 6) =>
-  t.tokens > 0 && t.sol > 0 ? t.sol / 1e9 / (t.tokens / 10 ** decimals) : t.reserveSol / 1e9 / (t.reserveTokens / 10 ** decimals);
+  t.tokens > 0 && t.sol >= MIN_FILL ? t.sol / 1e9 / (t.tokens / 10 ** decimals) : t.reserveSol / 1e9 / (t.reserveTokens / 10 ** decimals);
 export const volSol = (t) => t.sol / 1e9;
 
 export class Minutes {
@@ -15,10 +16,9 @@ export class Minutes {
     this.late = 0;
   }
 
-  add(trade, decimals = 6) {
+  add(trade, decimals = 6, p = priceSol(trade, decimals)) {
     const t = Math.floor(trade.t / 60) * 60;
     if (t <= (this.closedUpTo.get(trade.mint) ?? -Infinity)) { this.late++; return null; }
-    const p = priceSol(trade, decimals);
     if (!Number.isFinite(p) || p <= 0) return null;
     let byT = this.m.get(trade.mint);
     if (!byT) this.m.set(trade.mint, (byT = new Map()));

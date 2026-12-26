@@ -11,7 +11,7 @@
 - `rank_total`, `rank_trichotomy`, `before_irrefl`, `before_trans`, `before_asymm`: rank order is a strict total order (for distinct mints).
 - `compareRank_lt/gt/eq`: compareRank agrees with that order.
 - `rank_deterministic`: two rank-sorted arrangements of the same list are equal. `sortRank_sorted`, `sortRank_perm`: sorting a list with distinct mints gives a sorted permutation, so the result is unique.
-- `canEdit_sound` / `canEdit_complete`: canEdit is true exactly when the signer is in the authorities, not shared, and not empty.
+- `mayEdit_sound` / `mayEdit_complete`: a wallet may sign a profile exactly when it is not empty, not shared, and is one of the coin's authorities or holds at least 0.1% of supply. `authority_mayEdit`: an authority never needs a balance.
 - `no_replay`: an update cannot be accepted twice (newer i i _ is false). `chain_increasing`: accepted updates strictly increase in issued time.
 - `stale_rejected`: issued + MAX_AGE < now is always rejected.
 

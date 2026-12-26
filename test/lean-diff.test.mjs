@@ -62,10 +62,7 @@ const sign = (x) => String(Math.sign(x));
 function addCmp(a, b, ma, mb) {
   add(`cmp ${sf(a)} ${ma} ${sf(b)} ${mb}`, sign(R.compareRank({ stats: a, mint: ma }, { stats: b, mint: mb })));
 }
-function addEdit(signer, a) {
-  add(`edit ${signer === "" ? "-" : signer} ${a.length ? a.join(",") : "-"}`, R.canEdit(signer, a) ? "1" : "0");
-}
-function addMay(signer, a, bal, sup) {
+function addMay(signer, a, bal = 0, sup = 0) {
   add(`mayedit ${signer === "" ? "-" : signer} ${a.length ? a.join(",") : "-"} ${bal} ${sup}`, R.mayEdit(signer, a, BigInt(bal), BigInt(sup)) ? "1" : "0");
 }
 function addNewer(i, p, n) {
@@ -103,8 +100,8 @@ addCmp(e, { ...e, liq: 0 }, "z", "a");
 addCmp({ ...e, liq: 0 }, { ...e, buys1h: 0 }, "b", "a"); // both unlisted: score 0 each
 
 // authorities
-addEdit("", ["a"]); addEdit("", []); addEdit(SH, [SH]); addEdit(SH, [SH, "x"]);
-addEdit("x", ["x", SH]); addEdit("x", []); addEdit("x", ["y", "x"]); addEdit("x", ["xx"]);
+addMay("", ["a"]); addMay("", []); addMay(SH, [SH]); addMay(SH, [SH, "x"]);
+addMay("x", ["x", SH]); addMay("x", []); addMay("x", ["y", "x"]); addMay("x", ["xx"]);
 
 // holders: ±1 around exactly 0.1% of pump's 1e15 raw supply (past float precision), zero supply, shared and empty signers
 for (const sup of [0, 1, 999, 1000, 1001, 1e15, 999_999_999_999_999, 18_446_744_073_709_551_615n])
@@ -132,7 +129,7 @@ while (cases.length < 20000) {
     addCmp(a, b, ma, rnd() < 0.3 ? ma : mint());
   } else if (k === 3) {
     const a = auths();
-    addEdit(pick([...a, mint(), SH, ""]), a);
+    addMay(pick([...a, mint(), SH, ""]), a, int(2000), int(1e6)); // around 0.1% of supply half the time
   } else {
     const now = pick([int(2000), 1_700_000_000 + int(1e6)]);
     const i = rnd() < 0.5 ? now + int(1400) - 700 : int(now + 1000);

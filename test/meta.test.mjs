@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 registerHooks({ resolve: (s, c, n) => (s === "cloudflare:workers" ? { url: "data:text/javascript,export class DurableObject{}", shortCircuit: true } : n(s, c)) });
-const { cleanMeta } = await import("../src/index.js");
+const { cleanMeta } = await import("../src/chain.js");
 
 test("cleanMeta keeps https links on the right hosts and drops the rest", () => {
   const m = cleanMeta({ description: "Satoshi never left.\u0000", twitter: "https://x.com/satinu", telegram: "t.me/satinu", website: "https://satinu.xyz" });

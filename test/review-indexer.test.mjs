@@ -206,7 +206,7 @@ test("review: /api/health never shows any part of the RPC api key", async () => 
 test("review: search does not scan the whole coins table", async () => {
   const { ix, ctx } = await makeIndexer();
   ix.search("bo");
-  const q = ctx.storage.sql.log.find((s) => s.startsWith("SELECT mint FROM coins WHERE"));
+  const q = ctx.storage.sql.log.find((s) => s.startsWith("SELECT mint FROM coins WHERE mint = ?"));
   const plan = ctx.storage.sql.db.prepare("EXPLAIN QUERY PLAN " + q).all("bo", "bo%", "bo%").map((r) => r.detail);
   assert.ok(!plan.includes("SCAN coins"), "plan: " + plan.join(" | ") + " (coins is never pruned; GET /api/search has no rate limit)");
 });

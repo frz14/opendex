@@ -1,8 +1,6 @@
 // Helius RPC / DAS helpers, Jupiter SOL price, pump.fun metadata images. env.SOLANA_RPC_URL carries the api key: never log it.
 import { b58encode } from "./profile.js";
-
-export const PUMP_AMM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA";
-const SOL_MINT = "So11111111111111111111111111111111111111112";
+import { PUMPSWAP, WSOL } from "./decode.js";
 
 // Secrets set through PowerShell can arrive with a BOM (trim() removes it) or quotes.
 export const rpcUrl = (env) => String(env.SOLANA_RPC_URL || "").trim().replace(/^"|"$/g, "");
@@ -67,7 +65,7 @@ export async function poolAccounts(env, pools) {
   for (const keys of chunks(pools, 100)) {
     const r = await rpc(env, "getMultipleAccounts", [keys, { encoding: "base64" }]);
     (r?.value || []).forEach((acc, i) => {
-      if (!acc || acc.owner !== PUMP_AMM) return;
+      if (!acc || acc.owner !== PUMPSWAP) return;
       const d = decodePool(Uint8Array.from(atob(acc.data[0]), (c) => c.charCodeAt(0)));
       if (d) out.set(keys[i], d);
     });
@@ -76,18 +74,25 @@ export async function poolAccounts(env, pools) {
 }
 
 export async function solUsd() {
-  const res = await fetch(`https://lite-api.jup.ag/price/v3?ids=${SOL_MINT}`, { signal: AbortSignal.timeout(10_000) });
+  const res = await fetch(`https://lite-api.jup.ag/price/v3?ids=${WSOL}`, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`jupiter price ${res.status}`);
-  const p = (await res.json())?.[SOL_MINT]?.usdPrice;
+  const p = (await res.json())?.[WSOL]?.usdPrice;
   if (typeof p !== "number" || !(p > 0)) throw new Error("jupiter price missing");
   return p;
 }
 
 const URI_MAX = 64 * 1024;
-/** Fetch a metadata JSON and return its image string, or null. Never throws. */
-export async function uriImage(uri) {
-  const img = (await uriJson(uri))?.image;
-  return typeof img === "string" ? img : null;
+/** A response's bytes, or null as soon as it passes max: a stranger's link can point at a file of any size. */
+export async function readCapped(res, max) {
+  const reader = res.body.getReader(), parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return new Uint8Array(await new Blob(parts).arrayBuffer());
+    n += value.length;
+    if (n > max) { reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
 }
 
 /** The token's off-chain metadata JSON, or null. Size-capped, 5 s timeout, http(s) only. */
@@ -97,20 +102,8 @@ export async function uriJson(uri) {
     if (u.protocol !== "https:" && u.protocol !== "http:") return null;
     const res = await fetch(u.href, { signal: AbortSignal.timeout(5000), redirect: "follow" });
     if (!res.ok) return null;
-    const len = Number(res.headers.get("content-length"));
-    if (len > URI_MAX) return null;
-    const reader = res.body.getReader();
-    const parts = [];
-    let n = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      n += value.length;
-      if (n > URI_MAX) { reader.cancel().catch(() => {}); return null; }
-      parts.push(value);
-    }
-    const text = new TextDecoder().decode(await new Blob(parts).arrayBuffer());
-    const j = JSON.parse(text);
+    const bytes = await readCapped(res, URI_MAX);
+    const j = bytes && JSON.parse(new TextDecoder().decode(bytes));
     return j && typeof j === "object" ? j : null;
   } catch {
     return null;

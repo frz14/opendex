@@ -1,3 +1,7 @@
+import site from "../opendex.config.js";
+import { visible } from "./text.js";
+export { b64encode, b64decode } from "./bytes.js";
+export { site };
 // Shared by every page: where data comes from (the live API, or sample data on localhost), number formats, icons,
 // coin avatars, the watchlist, copy buttons, and the profile signing helpers.
 
@@ -58,14 +62,14 @@ export async function api(path, init) {
   await boot();
   if (sample) return sample.api(path, init);
   let r;
-  try { r = await fetch(path, init); } catch { throw new ApiError(0, "Can't reach opendex. Check your connection."); }
-  noteClock(r);
+  // a replaced banner must not come from the browser's cache: it is hashed against the new signed text
+  try { r = await fetch(path, path.endsWith("/banner") ? { cache: "no-store" } : init); } catch { throw new ApiError(0, `Can't reach ${site.name}. Check your connection.`); }
   if (path.endsWith("/banner")) {
     if (!r.ok) throw new ApiError(r.status, "No banner.");
     return new Uint8Array(await r.arrayBuffer());
   }
   const body = (r.headers.get("content-type") || "").includes("json") ? await r.json().catch(() => null) : null;
-  if (!r.ok) throw new ApiError(r.status, body?.error || `opendex answered ${r.status}. Try again in a moment.`);
+  if (!r.ok) throw new ApiError(r.status, body?.error || `${site.name} answered ${r.status}. Try again in a moment.`);
   return body;
 }
 
@@ -76,7 +80,7 @@ function showSampleBar() {
   const bar = el("div", { class: "sample", role: "note" },
     el("b", { text: "Sample data. " }),
     forced ? "Real coin names with simulated prices and trades, because the address has ?mock=1. " : "The live indexer isn't answering on this machine, so these are real coin names with simulated prices and trades. ",
-    forced ? el("a", { href: live.pathname + live.search, text: "Use live data" }) : null);
+    forced ? el("a", { href: live.pathname + live.search, text: "Use live data", onclick: (e) => { e.preventDefault(); location.assign(location.pathname); } }) : null);
   const main = $(".main");
   main ? main.prepend(bar) : document.body.prepend(bar);
 }
@@ -171,9 +175,9 @@ export const WINS = ["m5", "h1", "h6", "h24"];
 export const WIN_LABEL = { m5: "5M", h1: "1H", h6: "6H", h24: "24H" };
 export const WIN_SEC = { m5: 300, h1: 3600, h6: 21600, h24: 86400 };
 /** A coin's display symbol: metadata can be missing for a few seconds after a coin is created. */
-export const symbolOf = (c) => (c.symbol || "").trim() || short(c.mint);
+export const symbolOf = (c) => visible(c.symbol) || short(c.mint);
 /** The name, unless it only repeats the symbol ("Fartcoin Fartcoin" says it once). */
-export const nameOf = (c) => { const n = (c.name || "").trim(); return n.toLowerCase() === symbolOf(c).toLowerCase() ? "" : n; };
+export const nameOf = (c) => { const n = visible(c.name); return n.toLowerCase() === symbolOf(c).toLowerCase() ? "" : n; };
 /** Trading on its pump.fun curve (the indexer saw it there and it hasn't graduated); otherwise its PumpSwap pool. */
 export const onCurve = (c) => c.source === "pump" && !c.complete;
 
@@ -201,14 +205,12 @@ const P = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   ext: '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
-  link: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
   badge: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
   scale: '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
   code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
   github: '<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/>',
-  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
   circle: '<circle cx="12" cy="12" r="9"/>',
@@ -221,7 +223,7 @@ const P = {
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   candles: '<path d="M9 5v4"/><rect width="4" height="6" x="7" y="9" rx="1"/><path d="M9 15v2"/><path d="M17 3v2"/><rect width="4" height="8" x="15" y="5" rx="1"/><path d="M17 13v3"/><path d="M3 3v16a2 2 0 0 0 2 2h16"/>',
   cols: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>',
-  plus: '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/>',
+  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
   menu: '<path d="M4 12h16"/><path d="M4 6h16"/><path d="M4 18h16"/>',
   collapse: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
   expand: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
@@ -230,8 +232,6 @@ const P = {
   arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
   arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
-  share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/>',
-  filter: '<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/>',
   swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
 };
@@ -254,9 +254,9 @@ export const solMark = (size = 11) => el("span", { class: "solm", role: "img", "
 export function avatar(c) {
   const letter = ([...(c.symbol || c.name || "").trim()][0] || "?").toUpperCase();
   const fallback = () => el("span", { class: "av fb", "aria-hidden": "true", text: letter });
-  if (!c.image || !/^https?:\/\/|^\//.test(c.image)) return fallback();
-  // Live coins load through our cached proxy (many image hosts refuse cross-site loads); sample data keeps its own paths.
-  const src = c.mint && c.image.startsWith("https://") ? `/api/image/${c.mint}` : c.image;
+  if (!c.image) return fallback();
+  // Always our cached proxy, so a coin's creator never sees who is looking; sample data keeps its own paths.
+  const src = sample ? c.image : `/api/image/${c.mint}`;
   const img = el("img", { class: "av", src, alt: "", width: 24, height: 24, loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
   img.addEventListener("error", () => img.replaceWith(fallback()), { once: true });
   return img;
@@ -349,7 +349,7 @@ export function dropdown({ label, value, options, onChange, signal }) {
 
 // ---------- watchlist: a list of mints in this browser, newest first ----------
 const WKEY = "opendex.watch";
-export const WATCH_MAX = 50; // /api/coins?mints= takes 50
+const WATCH_MAX = 50; // /api/coins?mints= takes 50
 const readWatch = () => { try { const a = JSON.parse(localStorage.getItem(WKEY) || "[]"); return Array.isArray(a) ? a.filter(isMint) : []; } catch { return []; } };
 const subs = new Set();
 export const watch = {
@@ -398,7 +398,7 @@ export function b58encode(bytes) {
   for (const b of bytes) { if (b !== 0) break; out = "1" + out; }
   return out;
 }
-export function b58decode(s) {
+function b58decode(s) {
   let n = 0n;
   for (const ch of s) {
     const v = B58.indexOf(ch);
@@ -410,12 +410,6 @@ export function b58decode(s) {
   for (const ch of s) { if (ch !== "1") break; out.unshift(0); }
   return new Uint8Array(out);
 }
-export function b64encode(bytes) {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-export const b64decode = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export async function sha256Hex(data) {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");

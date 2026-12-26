@@ -1,28 +1,29 @@
 // The screener: trending strip, tabs, rank, window and filters (all in the URL), and one dense table that refreshes every
 // 5 seconds in place. The pointer over the table pauses it, the way GMGN does, so a row never moves under a click.
-import { api, $, $$, el, avatar, price, usd, count, pct, age, when, every, icon, serverNow, symbolOf, nameOf, venue, sparkline, starBtn, watch,
+import { site, api, $, $$, el, avatar, price, usd, count, pct, age, when, every, icon, serverNow, symbolOf, nameOf, venue, sparkline, starBtn, watch,
   WINS, WIN_LABEL, dropdown } from "./common.js";
-import { GROUPS, RANGES, FLAGS, CHOICES, WORDS, parseFilters, filterQuery, countFilters } from "./filterspec.js";
+import { GROUPS, RANGES, FLAGS, CHOICES, WORDS, QUICK, isOn, describe, fmtIn, parseFilters, filterQuery, countFilters } from "./filterspec.js";
 
-const TABS = [["trending", "/", "flame", "Trending"], ["new", "/new", "sprout", "New"], ["graduating", "/graduating", "gauge", "Graduating"],
+const TABS = [["trending", "/app", "flame", "Trending"], ["new", "/new", "sprout", "New"], ["graduating", "/graduating", "gauge", "Graduating"],
   ["graduated", "/graduated", "cap", "Graduated"], ["gainers", "/gainers", "trend", "Gainers"], ["watchlist", "/watchlist", "star", "Watchlist"]];
 const TITLE = { trending: "Trending", new: "New coins", graduating: "Graduating", graduated: "Graduated", gainers: "Gainers", watchlist: "Watchlist" };
 const INTRO = {
   trending: ["Every pump.fun and PumpSwap coin is listed free from its first trade. Trending is a public formula over the last hour, with no paid spots. ", ["How it works", "/rules#trending"]],
-  volume: ["Most volume traded in the window you pick, across every coin opendex tracks."],
+  volume: [`Most volume traded in the window you pick, across every coin ${site.name} tracks.`],
   new: ["Newest coins first, from the moment they trade."],
   graduating: ["Coins on their pump.fun bonding curve that traded in the last hour, closest to graduating first."],
   graduated: ["Coins that filled their bonding curve and moved to a PumpSwap pool, newest graduation first."],
   gainers: ["Biggest price rise in the window you pick, among coins that clear the trending bar. ", ["The bar", "/rules#trending"]],
-  watchlist: ["Coins you starred. The list lives in this browser and is never sent anywhere."],
+  watchlist: ["Coins you starred. The list is saved only in this browser."],
 };
-const COLS = [["rank", "#"], ["tok", "Token"], ["price", "Price"], ["age", "Age"], ["txns", "Txns"], ["vol", "Volume"], ["makers", "Makers"],
+const COLS = [["rank", "#"], ["tok", "Token"], ["price", "Price"], ["age", "Age"], ["txns", "Txns"], ["vol", "Volume"], ["makers", "Makers"], ["top10", "Top 10"], ["bots", "Bots"],
   ["m5", "5M"], ["h1", "1H"], ["h6", "6H"], ["h24", "24H"], ["liq", "Liquidity"], ["mcap", "Mcap"], ["spark", "Last 24H"],
   ["av", ""], ["meta", ""]]; // the last two only show on phones, where a row becomes two lines
 // why a row is marked as a likely fake (same rules as /rules#fakes)
 const SUS = { seeded: "Pool seeded with most of the supply", dust: "Heavy volume on tiny liquidity", wash: "Most trades come from a few wallets", copy: "A coin with more liquidity has this ticker",
   holders: "Top 10 holders own over 40% of the supply", churn: "Most volume is wallets buying and selling the same amount" };
 const TIPS = { txns: "Buys and sells in the window", vol: "USD traded in the window", makers: "Wallets that traded in the window. Counted only for windows the indexer has watched in full; otherwise –.",
+  top10: "Share of the supply the 10 biggest wallets hold, leaving out the curve and pool. – until it has been read", bots: "Share of volume from wallets trading back and forth with themselves. – until a coin has traded 100 SOL",
   liq: "SOL in the curve or pool, both sides, in USD", age: "Time since the coin was created", spark: "Hourly price over the last 24 hours" };
 const PAGE = 50;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
@@ -42,7 +43,7 @@ export function mount(root, { tab, signal }) {
   let pages = 1, total = 0, hiddenN = 0, first = true, gen = 0, paused = false, pending = false, last = [];
   const rows = new Map(), ranks = new Map();
 
-  document.title = `${TITLE[tab]} · opendex`;
+  document.title = `${TITLE[tab]} · ${site.name}`;
 
   // ---------- page ----------
   const strip = el("div", { class: "strip", "aria-label": "Trending coins" },
@@ -54,7 +55,7 @@ export function mount(root, { tab, signal }) {
   const rankDd = tab === "trending" ? dropdown({ label: "Rank by", value: rank, options: [["trending", "Trending"], ["volume", "Volume"]], onChange: (v) => { rank = v; sort = null; reset(); }, signal }) : null;
   const pausedEl = el("span", { class: "paused", role: "status", html: icon("pause", 13) }, "Paused");
   const fBtn = el("button", { class: "f-btn", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false" });
-  const fClear = el("button", { class: "icon-btn f-clear", type: "button", "aria-label": "Clear filters", title: "Clear filters", html: icon("x", 14), hidden: true, onclick: () => { clearFilters(); reset(); } });
+  const chips = el("div", { class: "f-chips", role: "group", "aria-label": "Quick filters" }), found = el("p", { class: "f-found", role: "status" });
   const fPanel = filterPanel();
   const fWrap = isWatch ? null : el("div", { class: "f-wrap" }, fBtn, fPanel);
   const table = el("table", { class: "tbl", "data-w": win });
@@ -69,7 +70,7 @@ export function mount(root, { tab, signal }) {
   root.append(strip, el("section", { class: "scr" },
     el("h1", { class: "sr", text: TITLE[tab] }),
     el("div", { class: "scr-intro" }, intro, fakeNote),
-    el("div", { class: "bar" }, tabsEl, el("div", { class: "bar-r" }, pausedEl, rankDd, winSeg, fWrap, fClear)),
+    el("div", { class: "bar" }, tabsEl, el("div", { class: "bar-r" }, pausedEl, rankDd, winSeg)), isWatch ? null : el("div", { class: "f-bar" }, fWrap, chips, found),
     el("div", { class: "tbl-wrap" }, table), line, moreRow));
 
   function th(k, label) {
@@ -109,10 +110,8 @@ export function mount(root, { tab, signal }) {
       const b = $("button", t);
       if (b) { $("svg", b)?.remove(); if (sort === k) b.insertAdjacentHTML("beforeend", icon(dir === "asc" ? "arrowUp" : "arrowDown", 11, 2)); }
     }
-    const n = activeFilters();
-    fBtn.innerHTML = icon("sliders", 14) + (n ? `${n} filter${n > 1 ? "s" : ""}` : "Filters");
-    fBtn.classList.toggle("on", n > 0);
-    fClear.hidden = !n;
+    fBtn.innerHTML = icon("sliders", 14) + "Filters";
+    drawChips();
     const [text, link] = INTRO[tab === "trending" && rank === "volume" ? "volume" : tab];
     intro.replaceChildren(text, link ? el("a", { class: "lnk", href: link[1], text: link[0] }) : "");
   }
@@ -130,6 +129,15 @@ export function mount(root, { tab, signal }) {
   // ---------- filters ----------
   function activeFilters() { return countFilters(f).all; }
   function clearFilters() { for (const k of Object.keys(f)) delete f[k]; }
+  // every filter that is on, by name, then the one-tap ones for this list
+  function drawChips() {
+    if (isWatch) return;
+    const chip = (text, on, tip, act) => el("button", { type: "button", "aria-pressed": String(on), title: tip || null, onclick: () => { act(); reset(); chips.querySelector(`[data-c="${CSS.escape(text)}"]`)?.focus(); }, "data-c": text, html: on ? icon("x", 12, 2) : "" }, el("span", { text }));
+    chips.replaceChildren(
+      ...describe(f, WIN_LABEL[win], tab).map((d) => chip(d.text, true, "Remove this filter", () => d.keys.forEach((k) => delete f[k]))),
+      ...QUICK[tab].map((x) => chip(x.label, isOn(f, x), x.tip, () => { if (isOn(f, x)) for (const k of Object.keys(x.set)) delete f[k]; else Object.assign(f, x.set); })),
+      ...(activeFilters() - (f.suspect ? 1 : 0) > 1 ? [el("button", { class: "f-all", type: "button", text: "Clear all", onclick: () => { const s = f.suspect; clearFilters(); if (s) f.suspect = s; reset(); } })] : []));
+  }
   function filterPanel() {
     let group = GROUPS[0][0];
     const winTags = [];
@@ -157,7 +165,19 @@ export function mount(root, { tab, signal }) {
       if (flags.length) rows.push(el("div", { class: "f-flags" }, flags.map((x) => el("label", { class: "chk", title: x.tip || null }, el("input", { type: "checkbox", name: x.k }), x.label))));
       bodies[g] = el("div", { class: "f-body", role: "tabpanel", id: "fg-" + g, "aria-labelledby": "ft-" + g, hidden: g !== group }, rows);
     }
-    const err = el("p", { class: "hint bad", role: "alert" });
+    const err = el("p", { class: "hint bad", role: "alert" }), apply = el("button", { class: "btn sm", type: "submit", text: "Apply" });
+    // the button says how many coins the form would show, asked a moment after the last change
+    let asking = 0, wait;
+    function preview() {
+      clearTimeout(wait);
+      const my = ++asking, { next, bad } = read();
+      apply.textContent = "Apply";
+      if (!bad) wait = setTimeout(async () => {
+        const u = filterQuery(next);
+        u.set("tab", tab === "trending" ? rank : tab); u.set("window", win); u.set("limit", "1");
+        try { const { total: n } = await api("/api/coins?" + u); if (my === asking && !panel.hidden) apply.textContent = n ? `Show ${count(n)} coin${n > 1 ? "s" : ""}` : "No coins match"; } catch { /* Apply still works */ }
+      }, 250);
+    }
     const panel = el("form", { class: "pop filters", role: "dialog", "aria-label": "Filters", hidden: true, novalidate: true },
       el("div", { class: "f-head" }, el("h2", { text: "Filters" }), el("span", { class: "f-for", text: TITLE[tab] })),
       el("div", { class: "f-words" }, WORDS.map((w) => el("label", {}, el("span", { class: "f-l", text: w.label }),
@@ -167,7 +187,7 @@ export function mount(root, { tab, signal }) {
         el("label", { class: "chk", title: "Coins the fake-coin rules hide. See Rules." }, el("input", { type: "checkbox", name: "suspect" }), "Show likely fakes"),
         el("div", { class: "f-btns" },
           el("button", { class: "btn ghost sm", type: "button", text: "Reset", onclick: () => { clearFilters(); fill(); } }),
-          el("button", { class: "btn sm", type: "submit", text: "Apply" }))));
+          apply)));
     function show(g) {
       group = g;
       for (const [k] of GROUPS) { tabBtns[k].setAttribute("aria-selected", String(k === g)); bodies[k].hidden = k !== g; }
@@ -189,6 +209,7 @@ export function mount(root, { tab, signal }) {
     function counts() {
       const n = countFilters(read().next);
       for (const [g] of GROUPS) $(".n", tabBtns[g]).textContent = n[g] ? String(n[g]) : "";
+      preview();
     }
     function fill() {
       for (const w of WORDS) $(`[name=${w.k}]`, panel).value = (f[w.k] || []).join(", ");
@@ -214,7 +235,7 @@ export function mount(root, { tab, signal }) {
       close(true);
       reset();
     });
-    const open = () => { fill(); panel.hidden = false; fBtn.setAttribute("aria-expanded", "true"); $("input", panel).focus(); };
+    const open = () => { panel.hidden = false; fill(); panel.style.setProperty("--top", Math.round(panel.getBoundingClientRect().top) + "px"); fBtn.setAttribute("aria-expanded", "true"); $("input", panel).focus(); };
     const close = (focus) => { if (panel.hidden) return; panel.hidden = true; fBtn.setAttribute("aria-expanded", "false"); if (focus) fBtn.focus(); };
     fBtn.addEventListener("click", () => (panel.hidden ? open() : close()));
     document.addEventListener("click", (e) => { if (!panel.hidden && !e.target.closest(".f-wrap")) close(); }, { signal });
@@ -271,7 +292,7 @@ export function mount(root, { tab, signal }) {
     const vk = `${c.source}${c.complete}${c.curvePct == null ? "" : Math.floor(c.curvePct)}`;
     if (vk !== L.vk) r.ven.replaceChildren(venue(c));
     if (c.createdAt) { r.age.dataset.t = c.createdAt; r.age.title = when(c.createdAt); } // the 1s ticker in common.js keeps it current
-    else { delete r.age.dataset.t; r.age.title = "Created before opendex started watching"; }
+    else { delete r.age.dataset.t; r.age.title = `Created before ${site.name} started watching`; }
     set(r.age, c.createdAt ? age(serverNow() - c.createdAt) : "–");
     const shown = price(c.priceUsd);
     if (animate && L.price != null && c.priceUsd != null && shown !== r.px.textContent) flash(r.px, c.priceUsd > L.price);
@@ -289,6 +310,7 @@ export function mount(root, { tab, signal }) {
       r.c[w].className = `c-${w} ${cls}`;
       r.c[w].title = txt ? "" : "No price from before this window";
     }
+    for (const [k, v, high] of [["top10", c.top10Pct, 25], ["bots", c.botPct, 20]]) { set(r.c[k], v == null ? "–" : v < 1 ? "<1%" : Math.round(v) + "%"); r.c[k].classList.toggle("hi", v > high); }
     set(r.c.liq, usd(c.liqUsd) || "–");
     set(r.c.mcap, usd(c.mcapUsd) || "–");
     const sk = (c.spark || []).length + ":" + (c.spark || []).at(-1);
@@ -380,8 +402,11 @@ export function mount(root, { tab, signal }) {
         coins = [];
         for (const r of res) for (const c of r.coins) if (!seen.has(c.mint)) { seen.add(c.mint); coins.push(c); }
         total = res[0].total;
+        const some = activeFilters() - (f.suspect ? 1 : 0) > 0 && res[0].of != null;
+        found.replaceChildren(...(some ? [el("b", { text: count(total) }), ` of ${count(res[0].of)} coins`] : []));
         hiddenN = res[0].hidden || 0;
       }
+      if (signal.aborted) return;
       if (my !== gen || (paused && !force && !first)) { pending = true; return; }
       ranks.clear();
       coins.forEach((c, i) => ranks.set(c.mint, i + 1));
@@ -408,6 +433,10 @@ export function mount(root, { tab, signal }) {
 
   function emptyLine() {
     if (activeFilters()) return line.replaceChildren("No coins match these filters. ", el("a", { href: location.pathname, text: "Clear filters", onclick: (e) => { e.preventDefault(); clearFilters(); reset(); } }));
+    if (!isWatch) api("/api/health").then((h) => { // an indexer that just started has an empty hour behind it
+      if (signal.aborted || last.length || activeFilters() || !(h.resting || h.makersWindow < 600)) return;
+      line.textContent = h.resting === "limit" ? "Live data is paused until midnight UTC. Today's data limit is used up." : "The indexer just woke up. Coins show here as they trade, usually within a minute or two.";
+    }, () => {});
     line.replaceChildren(...({
       trending: rank === "volume" ? ["No coin has traded in this window yet."] : ["No coin clears the trending bar right now: 20 trades in the last hour, 5 of them buys, and 1 SOL of liquidity. ", el("a", { href: "/rules#trending", text: "The rules" })],
       new: ["No coins yet. They appear here the moment they trade."],
@@ -461,7 +490,7 @@ export function mount(root, { tab, signal }) {
 // sort values per column; nulls always sort last
 const VAL = {
   price: (c) => c.priceUsd, age: (c) => (c.createdAt ? serverNow() - c.createdAt : null),
-  txns: (c, w) => (c.txns?.[w] ? c.txns[w].buys + c.txns[w].sells : null), vol: (c, w) => c.vol?.[w], makers: (c, w) => c.makers?.[w],
+  txns: (c, w) => (c.txns?.[w] ? c.txns[w].buys + c.txns[w].sells : null), vol: (c, w) => c.vol?.[w], makers: (c, w) => c.makers?.[w], top10: (c) => c.top10Pct, bots: (c) => c.botPct,
   m5: (c) => c.change?.m5, h1: (c) => c.change?.h1, h6: (c) => c.change?.h6, h24: (c) => c.change?.h24, liq: (c) => c.liqUsd, mcap: (c) => c.mcapUsd,
 };
 
@@ -483,10 +512,5 @@ function parseIn(r, s) {
   const m = s.match(/^(\d*\.?\d+)(m|min|h|d)?$/);
   return m ? +m[1] * ({ h: 60, d: 1440 }[m[2]] || 1) : NaN;
 }
-function fmtIn(r, n) {
-  if (isTime(r)) return n && n % 1440 === 0 ? n / 1440 + "d" : n && n % 60 === 0 ? n / 60 + "h" : String(n);
-  return n < 0 ? "-" + short(-n) : short(n);
-}
-const short = (n) => (n >= 1e9 && n % 1e7 === 0 ? n / 1e9 + "B" : n >= 1e6 && n % 1e4 === 0 ? n / 1e6 + "M" : n >= 1e3 && n % 10 === 0 ? n / 1e3 + "K" : String(n));
 
 

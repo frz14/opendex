@@ -1,8 +1,7 @@
 // opendex Worker: /api/* goes to the one Indexer Durable Object; everything else is static from public/.
 export { Indexer } from "./indexer.js";
-import { metaJson, cleanMeta } from "./chain.js";
+import { metaJson, cleanMeta, readCapped } from "./chain.js";
 import { parseFilters } from "../public/js/filterspec.js";
-export { cleanMeta };
 
 const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MAX_BODY = 1_500_000; // 1 MB banner as base64 plus fields
@@ -18,6 +17,9 @@ const indexer = (env) => env.INDEXER.get(env.INDEXER.idFromName("main"));
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // "/" is the landing page. A fork that deletes landing.html gets the app there: missing files fall back to index.html.
+    if (url.pathname === "/") return env.ASSETS.fetch(new Request(new URL("/landing", url), req));
+    if (url.pathname.startsWith("/embed/")) return env.ASSETS.fetch(new Request(new URL("/embed", url), req));
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
     try {
       return await api(req, env, url);
@@ -35,11 +37,12 @@ async function api(req, env, url) {
   const ix = indexer(env);
   const p = url.pathname.split("/").filter(Boolean).slice(1); // after "api"
   const q = url.searchParams;
+  const ip = req.headers.get("cf-connecting-ip") || "unknown";
+  const limited = async (name) => !!env.RL && !(await env.RL.limit({ key: `${name}:${ip}` })).success;
   if (req.method === "OPTIONS") return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type" } });
 
   if (req.method === "POST" && p[0] === "profile" && p.length === 1) {
-    const ip = req.headers.get("cf-connecting-ip") || "unknown";
-    if (env.RL && !(await env.RL.limit({ key: `profile:${ip}` })).success) return err(429, "Too many tries. Wait a minute.");
+    if (await limited("profile")) return err(429, "Too many tries. Wait a minute.");
     const len = Number(req.headers.get("content-length"));
     if (!len) return err(411, "Send the request with a Content-Length.");
     if (len > MAX_BODY) return err(413, "That's too big. The banner must be 1 MB or less.");
@@ -68,11 +71,10 @@ async function api(req, env, url) {
       const window = ["m5", "h1", "h6", "h24"].includes(q.get("window")) ? q.get("window") : "h24";
       const limit = Math.min(100, Math.max(1, Number(q.get("limit")) || 50));
       const offset = Math.min(5000, Math.max(0, Number(q.get("offset")) || 0));
-      return json(await ix.list({ tab, window, limit, offset, filters: filters(q) }));
+      return json(await ix.list({ tab, window, limit, offset, filters: parseFilters(q) }));
     }
     case "search": {
-      const ip = req.headers.get("cf-connecting-ip") || "unknown";
-      if (env.RL && !(await env.RL.limit({ key: `search:${ip}` })).success) return err(429, "Too many searches. Wait a minute.");
+      if (await limited("search")) return err(429, "Too many searches. Wait a minute.");
       return json(await ix.search(q.get("q")), 200, 5);
     }
     case "coin": { const r = await ix.coin(mint); return r ? json(r) : err(404, "We haven't seen this coin trade yet."); }
@@ -84,9 +86,7 @@ async function api(req, env, url) {
     }
     case "traders": { const r = await ix.traders(mint); return r ? json(r, 200, 5) : err(404, "We haven't seen this coin trade yet."); }
     case "holders": {
-      const ip = req.headers.get("cf-connecting-ip") || "unknown";
-      if (env.RL && !(await env.RL.limit({ key: `holders:${ip}` })).success) return err(429, "Too many tries. Wait a minute.");
-      if (!holderOk(ip)) return err(429, "Too many tries. Wait a minute.");
+      if (await limited("holders") || !holderOk(ip)) return err(429, "Too many tries. Wait a minute.");
       const r = await ix.holders(mint);
       return r.error ? err(r.status, r.error) : json(r, 200, 60);
     }
@@ -101,11 +101,15 @@ async function api(req, env, url) {
       return r ? json(r, 200, 10) : err(404, "No profile yet.");
     }
     case "image": return image(mint, await ix.imageUrl(mint));
-    case "meta": { const uri = await ix.metaUri(mint); return json(cleanMeta(uri ? await metaJson(uri) : null), 200, 3600); }
+    case "meta": {
+      if (await limited("meta")) return err(429, "Too many tries. Wait a minute.");
+      const j = await metaJson(await ix.metaUri(mint));
+      return json(cleanMeta(j), 200, j ? 3600 : 60); // a gateway that didn't answer is asked again in a minute
+    }
     case "signer": {
       const w = q.get("wallet") || "";
       if (!MINT.test(w)) return err(400, "wallet must be a Solana address.");
-      if (env.RL && !(await env.RL.limit({ key: `signer:${req.headers.get("cf-connecting-ip") || "?"}` })).success) return err(429, "Too many tries. Wait a minute.");
+      if (await limited("signer")) return err(429, "Too many tries. Wait a minute.");
       try { const r = await ix.signer(mint, w); return r ? json(r, 200, 0) : err(404, "We haven't seen this coin trade yet."); }
       catch { return err(502, "We couldn't read this wallet's balance just now. Try again in a minute."); }
     }
@@ -113,9 +117,6 @@ async function api(req, env, url) {
   }
   return err(404, "Not found.");
 }
-
-// Filter params are numbers only. A value that isn't a finite number is ignored (not a 400); numbers are clamped to 0..1e15.
-export const filters = parseFilters; // every list filter: public/js/filterspec.js
 
 const IMG_MAX = 512 * 1024;
 // The coin's own metadata image, fetched once and cached at the edge for a day. Only raster formats pass (checked by
@@ -128,8 +129,8 @@ async function image(mint, src) {
     let r;
     try { r = await fetch(url, { cf: { cacheTtl: 86400, cacheEverything: true }, signal: AbortSignal.timeout(6000), headers: { accept: "image/*" } }); } catch { continue; }
     if (!r.ok) continue;
-    const buf = new Uint8Array(await r.arrayBuffer());
-    if (buf.length > IMG_MAX) { last = err(413, "Image too big."); continue; }
+    const buf = await readCapped(r, IMG_MAX).catch(() => new Uint8Array()); // cut off mid-read: not an image
+    if (!buf) { last = err(413, "Image too big."); continue; }
     const type = sniff(buf);
     if (!type) { last = err(415, "Not an image we serve."); continue; }
     return new Response(buf, { headers: { "content-type": type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" } });

@@ -4,6 +4,8 @@
 // BuyEvent and SellEvent carry 8 trailing bytes the IDL does not list (a newer field); they are ignored.
 // Events are trusted only when the program on top of the invoke stack is pump or PumpSwap: any program can print "Program data:".
 
+import { b58encode } from "./profile.js";
+
 export const PUMP = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
 export const PUMPSWAP = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA";
 export const WSOL = "So11111111111111111111111111111111111111112";
@@ -18,16 +20,6 @@ export const DISC = {
   "3e2f370aa503dc2a": ["SellEvent", PUMPSWAP],
   b1310cd2a076a774: ["CreatePoolEvent", PUMPSWAP],
 };
-
-const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-export function b58encode(bytes) {
-  let n = 0n;
-  for (const b of bytes) n = n * 256n + BigInt(b);
-  let out = "";
-  while (n > 0n) { out = ALPHABET[Number(n % 58n)] + out; n /= 58n; }
-  for (const b of bytes) { if (b !== 0) break; out = "1" + out; }
-  return out;
-}
 
 const SIZE = { u64: 8, i64: 8, u8: 1, u16: 2, bool: 1, pk: 32, i128: 16 };
 // Field specs: "name:type", a leading * keeps the field, the rest are only skipped over. Order is the IDL order.

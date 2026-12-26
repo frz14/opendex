@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- A whole front end of your own in one file: Trending from an opendex API, and swaps signed in the visitor's wallet.
+     Serve the repo root with any static server, for example:  npx serve .   then open /examples/tiny-dex -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tiny dex</title>
+<style>
+  body { max-width: 560px; margin: 40px auto; padding: 0 16px; font: 16px/1.5 system-ui, sans-serif; }
+  li { display: flex; gap: 12px; align-items: center; padding: 8px 0; } li b { flex: 1; } button { padding: 8px 12px; }
+</style>
+<h1>tiny dex</h1>
+<p id="say" role="status">Loading…</p>
+<ol id="list"></ol>
+<script type="module">
+  import { SOL, toUnits, fromUnits, getOrder, swap, wallets, connect } from "../public/js/swap.js";
+
+  const API = "https://opendex.bid"; // or your own Worker
+  const say = (t) => { document.querySelector("#say").textContent = t; };
+
+  async function buy(coin) {
+    try {
+      const wallet = wallets()[0];
+      if (!wallet) return say("Install a Solana wallet first.");
+      const account = await connect(wallet);
+      const order = await getOrder({ sell: SOL, buy: coin.mint, units: toUnits("0.1", 9), taker: account.address });
+      if (!order.transaction) return say(order.errorMessage);
+      const least = fromUnits(order.otherAmountThreshold, coin.decimals ?? 6);
+      if (!confirm(`Swap 0.1 SOL for at least ${least} ${coin.symbol}?`)) return;
+      const done = await swap(order, { wallet, account });
+      say("Swapped: https://solscan.io/tx/" + done.signature);
+    } catch (e) {
+      say(e.unknown ? e.message + " It may have gone through: check your wallet before trying again." : e.message);
+    }
+  }
+
+  try {
+    const { coins } = await (await fetch(API + "/api/coins?tab=trending&window=h1&limit=10")).json();
+    say(coins.length ? "" : "No coins right now.");
+    for (const c of coins) {
+      const li = document.createElement("li"), name = document.createElement("b"), go = document.createElement("button");
+      name.textContent = c.symbol; // names come from strangers: textContent, never innerHTML
+      go.textContent = "Buy 0.1 SOL";
+      go.onclick = () => buy(c);
+      li.append(name, go);
+      document.querySelector("#list").append(li);
+    }
+  } catch { say("Couldn't reach " + API); }
+</script>
+</html>

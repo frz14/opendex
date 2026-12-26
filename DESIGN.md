@@ -21,17 +21,22 @@ at the end).
   Pulse, Multichart; then Watchlist with its count and the starred coins under it, live (avatar, symbol, 1h change, first 8,
   then "All n"; nothing when none are starred). Rules, API and GitHub are one quiet text row in the footer above the
   indexer's status. "List your coin" is only in the top bar. Top bar 52 px: search (`/` focuses it, arrows and Enter pick a result) and "List your coin".
+- **Filter bar** (2026-12-26), above every list but the watchlist: the Filters button, then every filter that is on, by name with an ×, then 5 to 7 one-tap filters
+  picked for that list (`QUICK` in `public/js/filterspec.js`), "Clear all" when two or more are on, and "19 of 30 coins". On phones it is one row that scrolls sideways.
+  The table shows Top 10 and Bots; a number past the one-tap limit (25%, 20%) is brighter, not coloured.
 - **Filters panel** (2026-12-12, from Padre's and GMGN's): keyword search and exclude on top, then Metrics / Audit / Socials
   tabs with a neutral count badge each, min–max rows with the unit inside the field, window-based rows tagged with the window
-  (1H), "Show likely fakes" and Reset / Apply in the footer. Each list keeps its own filters (localStorage); a link with filters wins.
+  (1H), "Show likely fakes", Reset and an apply button that says how many
+  coins it would show in the footer. Each list keeps its own filters (localStorage); a link with filters wins.
   On phones it is a bottom sheet.
-- **Screener** (`/`, `/new`, `/graduating`, `/graduated`, `/gainers`, `/watchlist`): trending strip (36 px, scrolls
+- **Landing page** (`/`): its own files (`landing.html`, `landing.css`, `js/landing.js`) and its own rules: it may move and sell; the app may not.
+- **Screener** (`/app`, `/new`, `/graduating`, `/graduated`, `/gainers`, `/watchlist`): trending strip (36 px, scrolls
   sideways by hand, never moves by itself), one-line intro, controls (tabs, rank by, window, Filters), table.
 - **Coin** (`/t/:mint`). Header: coin image (curve ring while on the curve), symbol and name, a meta line (venue, age,
-  CA chip, the creator's links), then market cap, price with its SOL price, and liquidity; star, ··· and "Swap on
-  Jupiter" on the right. When the main column is 1060 px or wider the header is one band. A "Likely fake" strip sits
+  CA chip, the creator's links), then market cap, price with its SOL price, and liquidity; star and ··· on the right,
+  and under 1100 px a Swap button that opens the swap box in the Info tab. When the main column is 1060 px or wider the header is one band. A "Likely fake" strip sits
   under the header when the coin trips a fake rule. Then the chart toolbar (one row), the chart, and the Transactions /
-  Top traders / Holders pane. The info panel (340 px, 312 px under 1280 px) holds, in order: bonding curve (on the
+  Top traders / Holders pane. The info panel (340 px, 312 px under 1280 px) holds, in order: the swap box, bonding curve (on the
   curve only), window tabs with txns, volume, net volume and makers, Audit, About, Details, and two quiet end lines
   (add a profile, chart credit). From 1100 px the page is the window's height: the window never scrolls, the pane and
   the panel scroll inside themselves, and the table head sticks. Under 1100 px it is one column and the panel becomes
@@ -39,6 +44,8 @@ at the end).
   meta line, then the three numbers; the chart toolbar scrolls sideways inside itself, never the page.
 - **Pulse** (`/pulse`): three columns New / Graduating / Graduated; one column at a time on phones.
 - **Multichart** (`/multichart`): 2, 4 or 6 charts from the watchlist, or added by search.
+- **Portfolio** (`/portfolio`): the wallet's total, then SOL and every coin with a price here, biggest first. Likely fakes come last, dimmed and out of the total.
+  Any address can be looked up; the connected one is never put in the page address.
 - Content pages (`/list`, `/rules`) keep the shell and a 720 px text column.
 
 ## Type
@@ -100,6 +107,8 @@ Green and red mean direction only. Warnings are written in `--text` with an aler
   window tabs; the top 10 holders' share only in Audit (the Holders tab says it only when Audit isn't beside it); the
   fake-coin reasons only in the strip. The chart legend shows only while the pointer is on the chart, because at rest
   it would repeat the price.
+- The swap box signs exactly the quote on screen. Changing the amount, the side or the account throws the quote away. A loss of 10% or more is written
+  on the button itself. When a result is unknown it says the swap may have gone through and empties the amount, so a second click can't repeat it.
 - Holders come from RPC, so the coin page reads them only when Audit scrolls into view or the Holders tab opens, and
   both share one answer for 55 s.
 - The creator's own description and links (token metadata) are marked "Written by the creator in the coin's metadata.

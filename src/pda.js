@@ -1,5 +1,7 @@
-// Solana findProgramAddress in plain JS: sha256 from WebCrypto, ed25519 on-curve check with BigInt (no dependency).
+// Solana findProgramAddress: sha256 from node:crypto (nodejs_compat in Workers), ed25519 on-curve check with BigInt. Synchronous, for the per-trade path.
+import { createHash } from "node:crypto";
 import { b58decode, b58encode } from "./profile.js";
+import { PUMP, PUMPSWAP, WSOL } from "./decode.js";
 
 const P = 2n ** 255n - 19n;
 const pw = (b, e) => { let r = 1n; b %= P; while (e) { if (e & 1n) r = (r * b) % P; b = (b * b) % P; e >>= 1n; } return r; };
@@ -15,26 +17,7 @@ export function onCurve(bytes) {
   return vx2 === u || vx2 === (P - u) % P;
 }
 
-export async function findPda(seeds, program) {
-  const prog = b58decode(program), tail = new TextEncoder().encode("ProgramDerivedAddress");
-  for (let bump = 255; bump >= 0; bump--) {
-    const parts = [...seeds, Uint8Array.of(bump), prog, tail];
-    const buf = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-    let o = 0;
-    for (const p of parts) { buf.set(p, o); o += p.length; }
-    const out = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
-    if (!onCurve(out)) return b58encode(out);
-  }
-  return null;
-}
-
-/** The pump.fun bonding curve account of a mint. */
-export const bondingCurve = (mint) => findPda([new TextEncoder().encode("bonding-curve"), b58decode(mint)], PUMP_PROGRAM);
-const PUMP_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
-
-// Synchronous twin for the per-trade path (nodejs_compat gives node:crypto in Workers).
-import { createHash } from "node:crypto";
-function findPdaSync(seeds, program) {
+function findPda(seeds, program) {
   const prog = b58decode(program);
   for (let bump = 255; bump >= 0; bump--) {
     const h = createHash("sha256");
@@ -45,11 +28,11 @@ function findPdaSync(seeds, program) {
   }
   return null;
 }
-const PUMPSWAP_PROGRAM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA";
-const WSOL_MINT = "So11111111111111111111111111111111111111112";
 const enc = (s) => new TextEncoder().encode(s);
+/** The pump.fun bonding curve account of a mint. */
+export const bondingCurve = (mint) => findPda([enc("bonding-curve"), b58decode(mint)], PUMP);
 /** The PumpSwap pool pump.fun migrates a coin into: index 0, owned by pump's ["pool-authority", mint] PDA, base = mint, quote = WSOL. */
 export function canonicalPool(mint) {
-  const auth = findPdaSync([enc("pool-authority"), b58decode(mint)], PUMP_PROGRAM);
-  return findPdaSync([enc("pool"), Uint8Array.of(0, 0), b58decode(auth), b58decode(mint), b58decode(WSOL_MINT)], PUMPSWAP_PROGRAM);
+  const auth = findPda([enc("pool-authority"), b58decode(mint)], PUMP);
+  return findPda([enc("pool"), Uint8Array.of(0, 0), b58decode(auth), b58decode(mint), b58decode(WSOL)], PUMPSWAP);
 }

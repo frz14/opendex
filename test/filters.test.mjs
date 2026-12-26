@@ -2,10 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeIndexer, addr } from "./review-helpers.mjs";
-import { parseFilters, filterQuery, countFilters, RANGES } from "../public/js/filterspec.js";
+import { parseFilters, filterQuery, countFilters, RANGES, FLAGS, CHOICES, GET, QUICK, isOn, describe } from "../public/js/filterspec.js";
 import { earlyHold, SNIPE_SECS } from "../src/rules.js";
 import { linkKey } from "../src/chain.js";
-const { GET } = await import("../src/indexer.js");
 
 test("parseFilters: numbers clamp, only signed ranges go negative, words split, bad choices drop; filterQuery round-trips", () => {
   const f = parseFilters(new URLSearchParams("minChange=-50&maxNet=-1000&minLiq=-5&maxTop10=30&minAge=abc&q=Cat, DOG ,,&ex=rug&launch=pump&venue=moon&x=1&original=0"));
@@ -124,4 +123,28 @@ test("watched: trending, graduating and graduated coins taken in turns, each lis
     r("D1", { complete: true, completedAt: t - 100 }), r("old", { complete: true, completedAt: t - 90000 }), r("quiet", { listed: true, _lastT: t - 4000 }),
   ] };
   assert.deepEqual(ix.watched(t).map((x) => x.mint), ["T2", "G2", "D1", "T1", "G1", "T3"]);
+});
+
+test("quick filters use real filters, and every filter that is on is named once", () => {
+  for (const [tab, list] of Object.entries(QUICK)) for (const x of list) {
+    const f = parseFilters(filterQuery(x.set));
+    assert.ok(countFilters(f).all && isOn(f, x), `${tab}: ${x.label} survives the URL`);
+    assert.deepEqual(describe(f, "1H", tab), [], "its own button says it already");
+  }
+  assert.deepEqual(describe(parseFilters(new URLSearchParams("minVol=50000&maxAge=30&minNet=-1000&minMcap=10000&maxMcap=2500000&venue=curve&q=cat,dog&x=1&suspect=1&maxBot=20&maxTop10=10")), "6H", "trending").map((d) => d.text),
+    ["Name has cat or dog", "Trading on Curve", "Market cap $10K to $2.5M", "Volume 6H from $50K", "Net buying 6H from -$1K", "Age under 30m", "Top 10 holders up to 10%", "Has X"]);
+  // switching off everything that is named or lit leaves nothing on
+  const every = Object.fromEntries([...RANGES.flatMap((r) => [["min" + r.k, 1], ["max" + r.k, 2]]), ...FLAGS.filter((x) => x.k !== "suspect").map((x) => [x.k, true]), ...CHOICES.map((c) => [c.k, c.options[1][0]]), ["q", ["a"]], ["ex", ["b"]]]);
+  const lit = QUICK.trending.filter((x) => isOn(every, x)).flatMap((x) => Object.keys(x.set));
+  for (const k of [...lit, ...describe(every, "1H", "trending").flatMap((d) => d.keys)]) delete every[k];
+  assert.deepEqual(every, {});
+});
+
+test("the list says how many coins there were before the filters", async () => {
+  const { ix } = await makeIndexer();
+  const T = Math.floor(Date.now() / 1000) - 60;
+  for (let n = 1; n <= 3; n++) for (let i = 0; i < 25; i++) ix.addTrade({ sig: `q${n}-${i}`, slot: 1, t: T, mint: addr(n), side: "buy", sol: 1e9, tokens: 1e12, reserveSol: 30e9, reserveTokens: 1e15, liqSol: n * 10e9, user: addr(50 + i), creator: null, source: "pump", pool: null });
+  ix.solUsd = 100;
+  const r = ix.list({ tab: "trending", window: "h1", filters: { minLiq: 3000 } });
+  assert.deepEqual([r.total, r.of], [2, 3]);
 });

@@ -1,6 +1,8 @@
 // opendex rules. Pure integer maths, mirrored line for line in lean/Opendex/Rules.lean and checked by test/lean-diff.test.mjs.
 // Change a rule here and in Lean together, or the diff test fails.
 
+import { tickerKey } from "../public/js/text.js";
+
 export const LIQ_MIN = 1_000_000_000; // 1 SOL of quote liquidity, in lamports
 export const TRADES_MIN = 20; // trades in the last hour
 export const BUYS_MIN = 5; // buys in the last hour
@@ -38,18 +40,12 @@ export function compareRank(a, b) {
   return d !== 0 ? Math.sign(d) : a.mint < b.mint ? -1 : a.mint > b.mint ? 1 : 0;
 }
 
-/** authorities = the coin's known authorities: creator(s) from pump events, update authority, mint authority (nulls allowed). */
-export function canEdit(signer, authorities) {
-  if (!signer || SHARED_AUTHORITIES.has(signer)) return false;
-  return authorities.includes(signer);
-}
-
 /** balance and supply as raw-unit BigInts (pump supplies are 1e15 raw, past what a float holds exactly). */
 export function holderOk(balance, supply) {
   return supply > 0n && balance * 10000n >= supply * BigInt(HOLDER_BPS);
 }
 
-/** Who may sign a profile: one of the coin's authorities, or a wallet holding at least HOLDER_BPS of supply. Never a shared authority. */
+/** Who may sign a profile: one of the coin's known authorities (creators from pump events, update and mint authority), or a wallet holding at least HOLDER_BPS of supply. Never a shared authority. */
 export function mayEdit(signer, authorities, balance = 0n, supply = 0n) {
   if (!signer || SHARED_AUTHORITIES.has(signer)) return false;
   return authorities.includes(signer) || holderOk(balance, supply);
@@ -114,9 +110,6 @@ export function churnShare(entries) {
   }
   return vol >= CHURN_MIN_SOL ? churn / vol : null;
 }
-
-
-export const tickerKey = (s) => String(s || "").trim().toLowerCase().replace(/^\$/, "");
 
 /** For each ticker, the coin that owns it: the most liquidity among coins with no other reason to suspect them.
  *  Liquidity, not market cap: a pool with a few dollars in it can show any market cap, but SOL in the pool is real money.

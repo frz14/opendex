@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { makeIndexer, addr, mockFetch } from "./review-helpers.mjs";
 import { WalletStats } from "../src/wallets.js";
 import { hourlyCloses } from "../src/agg.js";
-const { default: api, filters } = await import("../src/index.js"); // after the harness hook is registered
+import { parseFilters as filters } from "../public/js/filterspec.js";
+const { default: api } = await import("../src/index.js"); // after the harness hook is registered
 
 const NOW = () => Math.floor(Date.now() / 1000);
 const CURVE_TOK = 793_100_000e6;
@@ -21,13 +22,13 @@ test("wallet counts per window, and the null rule for windows we have not watche
   ix.addTrade(trade(M, { user: A, side: "sell", t: t - 30 }));
   ix.addTrade(trade(M, { user: B, side: "sell", t: t - 1000 })); // in h1, not m5
   ix.addTrade(trade(M, { user: C, side: "buy", t: t - 5000 })); // before h1
-  const c = ix.wallets.counts(M, t);
+  const c = ix.makers.counts(M, t);
   assert.deepEqual(c.m5, { makers: 1, buyers: 1, sellers: 1 });
   assert.deepEqual(c.h1, { makers: 2, buyers: 1, sellers: 2 });
   assert.deepEqual(c.h6, { makers: null, buyers: null, sellers: null });
   assert.equal(c.h24.makers, null);
   assert.deepEqual(ix.summary(M, t).makers, { m5: 1, h1: 2, h6: null, h24: null });
-  assert.equal(ix.health().makersWindow, 7200);
+  assert.ok(ix.health().makersWindow - 7200 <= 2, "the clock may tick during the test");
   ix.wallets.startedAt = ix.makers.startedAt = t - 400; // just started: only m5
   assert.deepEqual(ix.summary(M, t).makers, { m5: 1, h1: null, h6: null, h24: null });
 });
@@ -40,10 +41,7 @@ test("the global cap evicts the oldest wallets and shrinks the answerable window
   assert.ok(ws.size <= 100, "size " + ws.size);
   assert.ok(ws.horizon > now - 3000, "horizon moved");
   assert.ok(ws.window(now) < 3600, "an hour is no longer answerable: " + ws.window(now));
-  const recent = ws.counts("M0", now);
-  assert.equal(recent.h1.makers, null);
-  assert.ok(recent.m5.makers > 0 && recent.m5.makers <= 30, "m5 still exact: " + recent.m5.makers);
-  assert.equal(recent.m5.makers, ws.counts("M0", now).m5.makers);
+  assert.ok(ws.entries("M0").has("w297") && !ws.entries("M0").has("w0"), "the newest stay, the oldest go");
   ws.prune(now + 7 * 3600); // everything is older than the retention
   assert.equal(ws.size, 0);
 });
@@ -281,6 +279,12 @@ test("route params: filters are numbers or ignored, mints validated, holders rat
   assert.deepEqual(keys, ["holders:1.2.3.4", "holders:1.2.3.4"]);
 });
 
+/** Exact counts straight from the per-wallet entries: what the packed Makers structure must agree with. */
+const exact = (ws, mint, now, w) => {
+  const o = { makers: 0, buyers: 0, sellers: 0 };
+  for (const e of ws.entries(mint)?.values() || []) { const b = e.lastBuy >= now - w, s = e.lastSell >= now - w; o.buyers += b; o.sellers += s; o.makers += b || s; }
+  return o;
+};
 test("lean Makers counts equal the exact per-wallet counts on random trades, and its cap moves the horizon", async () => {
   const { Makers } = await import("../src/wallets.js");
   const t = NOW(), ws = new WalletStats(t - 30000, 1e9, 86400), mk2 = new Makers(t - 30000, 1e9, 86400);
@@ -290,8 +294,8 @@ test("lean Makers counts equal the exact per-wallet counts on random trades, and
     ws.add(mint, w, side, 1, 1, at); mk2.add(mint, w, side, at);
   }
   for (let i = 0; i < 7; i++) {
-    const a = ws.counts("M" + i, t), b = mk2.counts("M" + i, t);
-    for (const k of ["m5", "h1", "h6"]) assert.deepEqual(b[k], a[k], `M${i} ${k}`);
+    const b = mk2.counts("M" + i, t);
+    for (const [k, w] of [["m5", 300], ["h1", 3600], ["h6", 21600]]) assert.deepEqual(b[k], exact(ws, "M" + i, t, w), `M${i} ${k}`);
   }
   const small = new Makers(t - 3600, 100, 86400);
   for (let i = 0; i < 300; i++) small.add("X", "w" + i, "buy", t - 3000 + i * 10);

@@ -10,7 +10,7 @@
 <link rel="icon" href="/icon.png" type="image/png" sizes="64x64">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:title" content="The rules · opendex">
-<meta property="og:description" content="Trending follows one public formula. Profiles are signed by the coin's creator. Both proved in Lean.">
+<meta property="og:description" content="Trending follows one public formula. Profiles are signed by the coin's creator or a holder. Both proved in Lean.">
 <meta property="og:image" content="/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -64,7 +64,7 @@
       <li><b>Graduated</b>: coins that filled their curve and moved to a PumpSwap pool, the most recent graduation first.</li>
       <li><b>Gainers</b>: biggest price rise in the window you pick, among coins that clear the Trending bar.</li>
     </ul>
-    <p>Filters (liquidity, market cap, volume, trades, age, venue, signed profile) only remove coins from a list, and "Show likely fakes" only adds back the coins hidden below. None of them change the order.</p>
+    <p>Filters only remove coins from a list, and "Show likely fakes" only adds back the coins hidden below. None of them change the order.</p>
 
     <h2 id="fakes">Likely fakes are hidden</h2>
     <p>Anyone can make a coin with any name, and anyone can trade with themselves. Every list hides a coin that trips one of these six rules. Each one only reads numbers you can see on the coin's page.</p>
@@ -73,7 +73,7 @@
       <li><b>Seeded pool</b>: off the bonding curve, its liquidity is bigger than its market cap. The pool holds most of the supply, so whoever made the pool put it there.</li>
       <li><b>Dust pool</b>: more than <b>$20,000</b> traded in the last hour on less than <b>$2,000</b> of liquidity, or, off the bonding curve, less than <b>$100</b> in the pool at all.</li>
       <li><b>Wash trading</b>: at least <b>100</b> trades in the last hour, and more than <b>20</b> trades per wallet. Real runners sit between 1 and 11.</li>
-      <li><b>Top holders</b>: the 10 biggest holders own more than <b>40%</b> of the supply, not counting the bonding curve or the pool. On 12 December one wallet held 80.1% of six coins on Trending at once. opendex reads the holders of every coin that reaches Trending and again every 30 minutes; until the first read the coin shows.</li>
+      <li><b>Top holders</b>: the 10 biggest holders own more than <b>40%</b> of the supply, not counting the bonding curve or the pool. On 12 December one wallet held 80.1% of six coins on Trending at once. opendex reads the holders of every coin that reaches Trending and again every hour; until the first read the coin shows.</li>
       <li><b>Round-trip volume</b>: half or more of the coin's volume in the last 6 hours comes from wallets that made at least <b>6</b> trades and bought and sold within <b>3%</b> of the same SOL. That is a volume bot buying and selling to itself. Judged once the coin has traded <b>100 SOL</b>. On 12 December real runners scored 0 to 14%, and bot coins 50 to 100%.</li>
     </ul>
     <p>The screener says how many coins it hid. <b>Show likely fakes</b> in Filters brings them back, dimmed and marked. A coin's own page always loads and lists the rule it tripped. Search shows them too, after the others. These rules sit apart from the Trending score and its proofs below: they decide what is shown, never the order.</p>
@@ -86,7 +86,7 @@
     </ul>
     <p>The newest valid signature wins, whoever sent it. Every version is signed, so anyone can see who set the current one.</p>
     <p>pump.fun's shared update authority, <code>TSLvdd1pWpHVjahSpsvCXUbgwsL3JAcvokwaKt1eokM</code>, holds that role for many coins at once, so it says nothing about any one of them. It can never sign a profile.</p>
-    <p>The creator signs this text with their wallet. Signing a message costs nothing and can't move coins.</p>
+    <p>The signer signs this text with their wallet. Signing a message costs nothing and can't move coins.</p>
     <pre class="code">opendex profile v1
 mint: &lt;the coin's mint address&gt;
 signer: &lt;the signing wallet&gt;
@@ -108,11 +108,11 @@ banner: &lt;SHA-256 of the banner, or none&gt;</pre>
       <li>More volume or more trades never lowers a score.<code>score_mono_vol, score_mono_trades</code></li>
       <li>Past 2,000 trades, more trades change nothing. A score is at most √volume × 2,000, so one big trade can't buy rank.<code>trades_cap, score_le_cap</code></li>
       <li>The rank order is a strict total order, and sorting a list gives exactly one result.<code>rank_total, before_trans, rank_deterministic, sortRank_perm</code></li>
-      <li>A wallet can edit a profile exactly when it isn't a shared authority and either is one of the coin's authorities or holds at least 0.1% of the supply. Authorities never need a balance.<code>mayEdit_sound, mayEdit_complete, canEdit_mayEdit</code></li>
+      <li>A wallet can edit a profile exactly when it isn't a shared authority and either is one of the coin's authorities or holds at least 0.1% of the supply. Authorities never need a balance.<code>mayEdit_sound, mayEdit_complete, authority_mayEdit</code></li>
       <li>The same update can't be taken twice, taken updates only move forward in time, and anything dated more than 10 minutes ago is refused.<code>no_replay, chain_increasing, stale_rejected</code></li>
       <li>The square root is the exact whole-number square root, and never decreases.<code>isqrt_spec, isqrt_mono</code></li>
     </ul>
-    <p>Not proved: that the JavaScript matches the Lean. A test runs 20,000 cases through both, including thresholds and clock edges, and fails on any difference. <a href="https://github.com/frozzhub/opendex/tree/main/lean" target="_blank" rel="noopener">Read the proofs</a> or <a href="https://github.com/frozzhub/opendex/blob/main/src/rules.js" target="_blank" rel="noopener">the rules in JavaScript</a>.</p>
+    <p>Not proved: that the JavaScript matches the Lean. A test runs 20,000 cases through both, including thresholds and clock edges, and fails on any difference. <a href="https://github.com/frz14/opendex/tree/main/lean" target="_blank" rel="noopener">Read the proofs</a> or <a href="https://github.com/frz14/opendex/blob/main/src/rules.js" target="_blank" rel="noopener">the rules in JavaScript</a>.</p>
 
     <h2 id="data">Open data</h2>
     <p>Every profile, with its signed text and signature, is in <a href="/api/profiles.json">/api/profiles.json</a>. Anyone can check them with any Ed25519 library. The "Signed by" mark on a coin page runs the same checks in your browser.</p>

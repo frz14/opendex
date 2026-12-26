@@ -41,9 +41,6 @@ instance : DecidableRel before := fun a b => by unfold before; infer_instance
 def sortRank (l : List (Nat × String)) : List (Nat × String) :=
   l.mergeSort (fun a b => decide (¬ before b a))
 
-def canEdit (signer : String) (authorities : List String) : Bool :=
-  !(signer == "") && !(shared.contains signer) && authorities.contains signer
-
 /-- supply > 0 and balance ≥ HOLDER_BPS / 10000 of supply, multiplied out so there's no division. -/
 def holderOk (balance supply : Nat) : Bool :=
   decide (supply > 0) && decide (balance * 10000 ≥ supply * HOLDER_BPS)

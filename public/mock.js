@@ -3,6 +3,7 @@
 // their 30 Nov 2026 market caps; the curve coins traded in the recorded stream (test/fixtures/stream.json, 7 Dec 2026),
 // with the curve progress and price decoded from it, names from DexScreener's public API. Every later price, trade,
 // wallet, holder, signature and profile is simulated. Shapes follow docs/API.md (v1.1, with its Clarifications).
+import { parseFilters, matcher } from "/js/filterspec.js";
 import { ApiError, b58encode, b64encode, b64decode, fieldsHash, profileMessage, sha256Hex, ed25519Verify, FIELD_KEYS } from "/js/common.js";
 
 const SOL_USD = 61.85; // the preview's /api/health on 7 Dec 2026
@@ -289,7 +290,8 @@ function spark(c, now) {
 }
 
 function summary(c, now) {
-  const { change, vol, txns } = windows(c, now);
+  const { change, vol, txns, buyVol, sellVol } = windows(c, now);
+  const mix = [...c.mint].reduce((n, x) => (n * 31 + x.charCodeAt(0)) >>> 0, 7), upTo = (n, salt) => ((mix >>> salt) % (n * 10)) / 10; // made up, but the same on every load
   const rs = { vol1h: Math.round((vol.h1 / SOL_USD) * 1e9), buys1h: txns.h1.buys, sells1h: txns.h1.sells, liq: Math.round((c.liqUsd / 2 / SOL_USD) * 1e9) };
   const listed = rs.liq >= 1e9 && rs.buys1h + rs.sells1h >= 20 && rs.buys1h >= 5;
   const makers = Object.fromEntries(Object.entries(counts(c, now)).map(([k, v]) => [k, v.makers]));
@@ -298,6 +300,8 @@ function summary(c, now) {
     priceUsd: c.price, priceSol: c.price / SOL_USD, mcapUsd: c.price * 1e9, liqUsd: c.liqUsd, change, vol, txns,
     score: listed ? Math.floor(Math.sqrt(rs.vol1h)) * Math.min(rs.buys1h + rs.sells1h, 2000) : 0, listed, profile: profiles.has(c.mint),
     makers, curvePct: c.complete ? 100 : c.source === "pump" ? curvePctAt(c.price / SOL_USD) : null, spark: spark(c, now),
+    _buyVol: buyVol, _sellVol: sellVol, top10Pct: 8 + upTo(31, 3), devPct: upTo(9, 7), sniperPct: upTo(12, 5), botPct: upTo(46, 9), devCoins: 1 + ((mix >>> 4) % 6), devGrads: (mix >>> 6) % 3, revoked: true,
+    links: mix % 4 ? { x: "https://x.com/example", telegram: null, website: null } : null, originalLinks: true,
   };
   if (c.complete && c.completedAt) s.completedAt = c.completedAt;
   return s;
@@ -315,32 +319,9 @@ function list(tab, win, limit, offset, f) {
   else if (tab === "gainers") rows = rows.filter((r) => r.listed && r.change[win] != null).sort((a, b) => b.change[win] - a.change[win]);
   else if (tab === "graduating") rows = rows.filter((r) => !r.complete && r.source === "pump" && r.curvePct != null).sort((a, b) => b.curvePct - a.curvePct || byMint(a, b));
   else if (tab === "graduated") rows = rows.filter((r) => r.complete).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0) || byMint(a, b));
-  const has = (x) => x != null;
-  rows = rows.filter((r) => {
-    if ((has(f.minLiq) && !(r.liqUsd >= f.minLiq)) || (has(f.maxLiq) && !(r.liqUsd <= f.maxLiq))) return false;
-    if ((has(f.minMcap) && !(r.mcapUsd >= f.minMcap)) || (has(f.maxMcap) && !(r.mcapUsd <= f.maxMcap))) return false;
-    if (has(f.minVol) && !(r.vol[win] >= f.minVol)) return false;
-    if (has(f.minTxns) && !(r.txns[win].buys + r.txns[win].sells >= f.minTxns)) return false;
-    if (has(f.minAge) || has(f.maxAge)) {
-      const h = (now - r.createdAt) / 3600;
-      if ((has(f.minAge) && !(h >= f.minAge)) || (has(f.maxAge) && !(h <= f.maxAge))) return false;
-    }
-    if (f.profile && !r.profile) return false;
-    if (f.venue && (f.venue === "curve") !== (r.source === "pump" && !r.complete)) return false;
-    return true;
-  });
-  return { coins: rows.slice(offset, offset + limit), total: rows.length, solUsd: SOL_USD, updatedAt: now };
-}
-
-function filtersOf(q) { // same parsing as filters() in src/index.js
-  const f = {};
-  for (const k of ["minLiq", "maxLiq", "minMcap", "maxMcap", "minVol", "minTxns", "minAge", "maxAge"]) {
-    const raw = q.get(k), n = raw === null || raw.trim() === "" ? NaN : Number(raw);
-    if (Number.isFinite(n)) f[k] = Math.min(1e15, Math.max(0, n));
-  }
-  if (q.get("profile") === "1") f.profile = true;
-  if (q.get("venue") === "curve" || q.get("venue") === "amm") f.venue = q.get("venue");
-  return f;
+  const all = rows.length;
+  rows = rows.filter(matcher(f, win, now));
+  return { coins: rows.slice(offset, offset + limit), total: rows.length, of: all, hidden: 0, solUsd: SOL_USD, updatedAt: now };
 }
 
 function coinDetail(mint) {
@@ -469,7 +450,7 @@ async function sampleProfiles() {
     const signature = b64encode(new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, keys.privateKey, new TextEncoder().encode(message))));
     profiles.set(mint, { profile: { mint, signer, issued, fields, bannerSha256: bannerHash, message, signature, role: "creator" }, banner });
   };
-  const note = "Sample profile. On the live site this text, the links and the banner are whatever the coin's creator signed.";
+  const note = "Sample profile. On the live site this text, the links and the banner are whatever the signer signed.";
   await make("9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump", { description: note, website: "", x: "https://x.com/example", telegram: "", discord: "" }, await sampleBanner("/mock/fartcoin.jpg"));
   await make("61V8vBaqAGMpgDQi4JcAwo1dmBGHsyhzodcPqnEVpump", { description: note, website: "", x: "", telegram: "", discord: "" }, null);
   await make("QWGrxtHshT5qxoRWv7i7DSn7NZaYvLHKQbKFwxDpump", { description: note, website: "https://example.com", x: "https://x.com/example", telegram: "https://t.me/example", discord: "https://discord.gg/example" }, await sampleBanner("/mock/pippin.jpg"));
@@ -528,7 +509,7 @@ export async function api(path, init = {}) {
       }
       const tab = ["trending", "new", "volume", "gainers", "graduating", "graduated"].includes(q.get("tab")) ? q.get("tab") : "trending";
       const win = WINDOWS[q.get("window")] ? q.get("window") : "h24";
-      return list(tab, win, Math.min(100, Math.max(1, Number(q.get("limit")) || 50)), Math.min(5000, Math.max(0, Number(q.get("offset")) || 0)), filtersOf(q));
+      return list(tab, win, Math.min(100, Math.max(1, Number(q.get("limit")) || 50)), Math.min(5000, Math.max(0, Number(q.get("offset")) || 0)), parseFilters(q));
     }
     case "search": {
       const s = (q.get("q") || "").trim().toLowerCase();

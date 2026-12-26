@@ -8,5 +8,5 @@ test("bondingCurve matches the curve in real CreateEvents", async () => {
   const { parseNotification } = await import("../src/decode.js");
   const creates = (Array.isArray(s) ? s : s.notifications || []).flatMap((n) => parseNotification(n, () => null).creates).slice(0, 50);
   assert.ok(creates.length, "fixture has CreateEvents");
-  for (const c of creates) assert.equal(await bondingCurve(c.mint), c.curve);
+  for (const c of creates) assert.equal(bondingCurve(c.mint), c.curve);
 });

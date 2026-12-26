@@ -12,3 +12,10 @@
 - **2026-12-12 Holder profiles:** any wallet holding at least 0.1% of a coin's supply may sign its profile, as well as the coin's authorities. Balance read on chain when the profile is sent. The newest valid signature wins. Owner's call.
 - **2026-12-13 No creator lock:** a creator's profile is not locked; any 0.1% holder may replace it and the newest valid signature wins. Owner's call.
 - **2026-12-26 Logo:** an amber "o" pulled open with a candle in the gap (`public/logo.svg`, `icon.svg`, `logo.png`). Owner approved.
+- **2026-12-26 Framework:** opendex is presented as an open-source DEX framework, with this site as its flagship app. Owner's call. The missing pieces were built: a swap, one config file, importable parts, a build guide and examples.
+- **2026-12-26 Domain:** opendex.bid (owner's). `/` is the landing page, the app is at `/app`. Same Worker as the preview, so there is one indexer and one stream to pay for.
+- **2026-12-26 Swap:** routed by Jupiter from the visitor's browser and signed in their wallet. No server, no custody, and no opendex fee (as decided on 2026-12-07); a fork can set its own.
+- **2026-12-26 Swap on the flagship:** built and tested, off on opendex.bid until the owner turns it on (`public/opendex.config.js`). It works on the workers.dev preview.
+- **2026-12-26 Embed:** `/embed/<mint>` is the only page other sites may frame, because it has no wallet and no swap in it.
+- **2026-12-26 Portfolio:** reads a wallet's balances and never asks for a signature. Likely fakes are shown but left out of the total.
+- **2026-12-26 Stream guards:** the paid stream sleeps after 15 minutes with no visitors and stops at a daily data limit. Made because the stream is what costs money. Both are settings in `wrangler.jsonc`.

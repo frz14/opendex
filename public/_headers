@@ -1,0 +1,8 @@
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# the chart other sites may put in a frame: it has no wallet and no swap
+/embed
+  ! X-Frame-Options

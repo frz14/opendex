@@ -5,9 +5,12 @@
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
-  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/", "/api/*", "/embed/*"] },
   "durable_objects": { "bindings": [{ "name": "INDEXER", "class_name": "Indexer" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Indexer"] }],
+  // The live stream is what costs money at your RPC provider. IDLE_MIN: stop it when nobody has opened a list or a coin for this
+  // many minutes ("0" = always on). MB_PER_DAY: stop for the day (UTC) after this much data ("0" = no limit).
+  "vars": { "STREAM_IDLE_MIN": "15", "STREAM_MB_PER_DAY": "25000" },
   "triggers": { "crons": ["* * * * *"] },
   "ratelimits": [{ "name": "RL", "namespace_id": "7301", "simple": { "limit": 120, "period": 60 } }]
 }

@@ -1,12 +1,43 @@
 {
   "name": "opendex",
+  "version": "0.1.0",
   "private": true,
-  "type": "module",
+  "description": "Open-source DEX framework for Solana: indexer, decoder, ranking rules, charts, signed profiles and swaps on one Cloudflare Worker.",
   "license": "MIT",
+  "type": "module",
+  "homepage": "https://opendex.bid",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/frz14/opendex.git"
+  },
+  "keywords": [
+    "solana",
+    "dex",
+    "screener",
+    "indexer",
+    "pumpfun",
+    "pumpswap",
+    "jupiter",
+    "cloudflare-workers",
+    "lean4"
+  ],
+  "engines": {
+    "node": ">=22.15"
+  },
+  "exports": {
+    "./indexer": "./src/indexer.js",
+    "./decode": "./src/decode.js",
+    "./rules": "./src/rules.js",
+    "./candles": "./src/agg.js",
+    "./profile": "./src/profile.js",
+    "./filters": "./public/js/filterspec.js",
+    "./swap": "./public/js/swap.js"
+  },
   "scripts": {
     "dev": "wrangler dev",
     "test": "node --test --test-concurrency=4 \"test/*.test.mjs\"",
-    "deploy:preview": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "example": "node examples/trades.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

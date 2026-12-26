@@ -1,6 +1,6 @@
 // Multichart: 2, 4 or 6 live charts side by side. The coins come from this browser's saved set, else the watchlist,
 // else the top of Trending; add more by search, remove one with its ×.
-import { api, $, $$, el, avatar, price, usd, pct, icon, symbolOf, nameOf, short, every, watch } from "./common.js";
+import { site, api, $, $$, el, avatar, price, usd, pct, icon, symbolOf, nameOf, short, every, watch } from "./common.js";
 import { candleChart, RES } from "./chart.js";
 
 const KEY = "opendex.multi";
@@ -9,7 +9,7 @@ const fit = (k) => (k <= 2 ? 2 : k <= 4 ? 4 : 6); // the smallest layout that sh
 const save = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode: the set lasts this visit */ } };
 
 export async function mount(root, { signal }) {
-  document.title = "Multichart · opendex";
+  document.title = `Multichart · ${site.name}`;
   const saved = read();
   let mints = saved ? saved.mints.slice(0, 6) : watch.list().slice(0, 6);
   let n = [2, 4, 6].includes(saved?.n) ? saved.n : fit(mints.length), res = RES.includes(saved?.res) ? saved.res : "5m";
@@ -47,7 +47,7 @@ export async function mount(root, { signal }) {
     none.hidden = shown.length > 0;
     none.textContent = "No coins yet. Add one with the search above, or star coins on the screener and they show here.";
     cells = shown.map((mint) => {
-      const ctl = new AbortController();
+      const ctl = new AbortController(), started = res;
       signal.addEventListener("abort", () => ctl.abort(), { once: true });
       const chartBox = el("div", { class: "mc-chart" });
       const cell = { mint, ctl, chartBox, t: el("a", { class: "t", href: "/t/" + mint }, el("span", { class: "av fb", text: "?" }), el("span", { class: "sym", text: short(mint) })),
@@ -55,7 +55,7 @@ export async function mount(root, { signal }) {
       const rm = el("button", { class: "icon-btn", type: "button", "aria-label": "Remove from multichart", title: "Remove", html: icon("x", 16) });
       rm.addEventListener("click", () => { mints = mints.filter((m) => m !== mint); keep(); layout(); });
       cell.n = el("div", { class: "mc-cell" }, el("div", { class: "mc-head" }, cell.t, cell.p, cell.c, el("span", { class: "sp" }), rm), chartBox);
-      candleChart(chartBox, { mint, res, signal: ctl.signal, view: () => ({ k: 1, volK: 1, fmt: (x) => price(x, ""), volFmt: usd }) }).then((c) => { cell.chart = c; });
+      candleChart(chartBox, { mint, res, signal: ctl.signal, view: () => ({ k: 1, volK: 1, fmt: (x) => price(x, ""), volFmt: usd }) }).then((c) => { cell.chart = c; if (res !== started) c?.setRes(res); });
       return cell;
     });
     const empty = Array.from({ length: shown.length ? n - shown.length : 0 }, () => el("div", { class: "mc-cell mc-empty", text: "Add a coin with the search above." }));
@@ -85,14 +85,15 @@ export async function mount(root, { signal }) {
   // ---------- add by search ----------
   let timer, seq = 0, sel = -1;
   const rows = () => $$(".r", results);
-  const hide = () => { results.hidden = true; results.replaceChildren(); sel = -1; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
+  const hide = () => { clearTimeout(timer); seq++; results.hidden = true; results.replaceChildren(); sel = -1; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
   const mark = (i) => { rows().forEach((a, j) => a.setAttribute("aria-selected", String(j === i))); sel = i; if (rows()[i]) input.setAttribute("aria-activedescendant", rows()[i].id); };
   const add = (mint) => {
     hide();
     input.value = "";
-    if (mints.includes(mint)) return;
-    mints = [mint, ...mints].slice(0, 6);
-    if (mints.length > n) n = mints.length <= 4 ? 4 : 6;
+    if (mints.slice(0, n).includes(mint)) return;
+    const added = !mints.includes(mint);
+    mints = [mint, ...mints.filter((m) => m !== mint)].slice(0, 6);
+    if (added && mints.length > n) n = mints.length <= 4 ? 4 : 6;
     keep();
     $$(".mc-bar .seg")[0].querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v === n)));
     layout();
@@ -115,7 +116,7 @@ export async function mount(root, { signal }) {
       results.hidden = false;
     }
   }
-  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 150); });
+  input.addEventListener("input", () => { sel = -1; clearTimeout(timer); timer = setTimeout(run, 150); });
   input.addEventListener("keydown", (e) => {
     const k = rows().length;
     if (e.key === "ArrowDown" && k) { e.preventDefault(); mark((sel + 1) % k); }

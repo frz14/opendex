@@ -1,6 +1,6 @@
 // Free listing: paste a mint, connect the creator's wallet, write the profile, sign the canonical message, publish.
 // The message and hashes match docs/API.md and src/profile.js exactly; the server checks everything again.
-import { api, $, el, avatar, usd, age, short, isMint, symbolOf, nameOf, serverNow, icon, profileBlock, signedBy,
+import { site, api, $, el, avatar, usd, age, short, isMint, symbolOf, nameOf, serverNow, icon, profileBlock, signedBy,
   FIELD_KEYS, fieldsHash, profileMessage, sha256Hex, b64encode, ed25519Verify } from "./common.js";
 import { initShell } from "./shell.js";
 
@@ -49,7 +49,7 @@ async function loadCoin() {
   let d;
   try { d = await api(`/api/coin/${m}`); } catch (e) {
     if (my !== lookup) return;
-    return say(mintMsg, e.status === 404 ? "opendex hasn't seen this coin trade yet. Its page and profile open once it trades on pump.fun or PumpSwap." : e.message, "bad");
+    return say(mintMsg, e.status === 404 ? `${site.name} hasn't seen this coin trade yet. Its page and profile open once it trades on pump.fun or PumpSwap.` : e.message, "bad");
   }
   if (my !== lookup) return;
   say(mintMsg, "");
@@ -63,7 +63,7 @@ async function loadCoin() {
     el("div", { class: "found" }, avatar(c), el("div", {}, el("b", { text: sym + (name ? " · " + name : "") }),
       el("small", { text: [c.mcapUsd ? usd(c.mcapUsd) + " market cap" : "", c.createdAt ? "created " + age(serverNow() - c.createdAt) + " ago" : ""].filter(Boolean).join(" · ") }))),
     !state.authorities.length
-      ? el("p", { class: "signers", text: "No wallet can sign for this coin yet: opendex doesn't know its creator." })
+      ? el("p", { class: "signers", text: `No wallet can sign for this coin yet: ${site.name} doesn't know its creator.` })
       : state.authorities.length === 1 && word(state.authorities[0]) === "creator"
         ? el("p", { class: "signers" }, "The creator can sign, ", code(state.authorities[0]), ", or any wallet holding 0.1% of the supply.")
         : el("p", { class: "signers" }, "These wallets can sign: ", state.authorities.flatMap((a, i) => [i ? ", " : "", word(a) + " ", code(a)]), ", or any wallet holding 0.1% of the supply."),
@@ -88,8 +88,8 @@ async function prefill(p) {
   state.prefilled = p.mint;
   setBanner(null);
   if (!p.bannerSha256) return;
-  try { setBanner(await api(`/api/profile/${p.mint}/banner`), "Current banner"); }
-  catch { $("#h-banner").textContent = "Couldn't load the current banner. Signing without one removes it, so upload it again to keep it."; }
+  try { const b = await api(`/api/profile/${p.mint}/banner`); if (state.prefilled === p.mint) setBanner(b, "Current banner"); }
+  catch { if (state.prefilled === p.mint) $("#h-banner").textContent = "Couldn't load the current banner. Signing without one removes it, so upload it again to keep it."; }
 }
 function clearFields() {
   for (const k of FIELD_KEYS) $("#" + k).value = "";
@@ -297,16 +297,16 @@ const rejected = (e) => e?.code === 4001 || /reject|cancel|denied|declin/i.test(
 const mine = (text) => Object.assign(new Error(text), { local: true });
 function explain(e) {
   const m = e.message || "";
-  if (e.status === 403 && /authority/.test(m)) return "opendex refused it: this wallet isn't the creator and holds under 0.1% of the supply right now.";
-  if (e.status === 403 && /stale|replayed|future/.test(m)) return "opendex refused it: the signature is more than 10 minutes old, already used, or dated ahead of its clock. Sign again.";
-  if (/signature does not match/.test(m)) return "opendex refused it: the signature doesn't match what was sent. Sign again, and don't switch accounts while signing.";
+  if (e.status === 403 && /authority/.test(m)) return `${site.name} refused it: this wallet isn't the creator and holds under 0.1% of the supply right now.`;
+  if (e.status === 403 && /stale|replayed|future/.test(m)) return `${site.name} refused it: the signature is more than 10 minutes old, already used, or dated ahead of its clock. Sign again.`;
+  if (/signature does not match/.test(m)) return `${site.name} refused it: the signature doesn't match what was sent. Sign again, and don't switch accounts while signing.`;
   return m ? "Not published. " + m.charAt(0).toUpperCase() + m.slice(1) + (/[.!?]$/.test(m) ? "" : ".") : "Not published. Try again.";
 }
 
 signBtn.addEventListener("click", async () => {
   if (signBtn.disabled) return;
   if (!validate(true)) return refresh();
-  const c = state.coin, signer = state.wallet, p = state.provider;
+  const c = state.coin, signer = state.wallet, p = state.provider, banner = state.banner; // as they are now: the form stays editable while the wallet asks
   state.busy = true;
   signBtn.disabled = true;
   say(result, "");
@@ -314,7 +314,7 @@ signBtn.addEventListener("click", async () => {
     if (typeof p.signMessage !== "function") throw mine("This wallet can't sign messages. Use Phantom or Solflare.");
     const f = fields();
     const issued = serverNow();
-    const message = profileMessage({ mint: c.mint, signer, issued, fieldsHash: await fieldsHash(f), bannerHash: state.banner ? await sha256Hex(state.banner) : null });
+    const message = profileMessage({ mint: c.mint, signer, issued, fieldsHash: await fieldsHash(f), bannerHash: banner ? await sha256Hex(banner) : null });
     signBtn.textContent = "Waiting for your wallet…";
     const out = await p.signMessage(new TextEncoder().encode(message), "utf8");
     const sig = new Uint8Array(out?.signature || out || []);
@@ -323,7 +323,7 @@ signBtn.addEventListener("click", async () => {
     if ((await ed25519Verify(signer, sig, message)) === false) throw mine(`That signature isn't from ${short(signer)}. If you switched accounts in your wallet, reconnect and sign again.`);
     signBtn.textContent = "Publishing…";
     const body = { mint: c.mint, signer, issued, fields: f, signature: b64encode(sig) };
-    if (state.banner) body.banner = b64encode(state.banner);
+    if (banner) body.banner = b64encode(banner);
     const saved = await api("/api/profile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     state.prefilled = c.mint;
     done("#s3", true);

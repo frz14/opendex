@@ -1,34 +1,27 @@
 // The app shell on every page: the sidebar (a drawer on small screens), the top bar and its search.
-import { $, $$, el, api, boot, icon, avatar, price, usd, pct, symbolOf, nameOf, isMint, short, count, age, watch, every } from "./common.js";
+import { site, $, $$, el, api, boot, icon, avatar, price, usd, pct, symbolOf, nameOf, isMint, short, count, age, watch, every } from "./common.js";
 
 // One link per place. The screener's own tabs (New, Graduating…) live on the screener, so here they all light "Screener".
 // "List your coin" is the top bar's button, so it isn't repeated here.
 const NAV = [
-  ["screener", "/", "candles", "Screener"],
+  ["screener", "/app", "candles", "Screener"],
   ["pulse", "/pulse", "cols", "Pulse"],
   ["multichart", "/multichart", "grid", "Multichart"],
+  ["portfolio", "/portfolio", "wallet", "Portfolio"],
 ];
 const SCREENER = new Set(["trending", "new", "graduating", "graduated", "gainers"]);
-const MORE = [
-  ["rules", "/rules", "scale", "Rules"],
-  ["api", "https://github.com/frozzhub/opendex/blob/main/docs/API.md", "code", "API"],
-  ["github", "https://github.com/frozzhub/opendex", "github", "GitHub"],
-];
 const WATCH_SHOWN = 8;
 const wide = matchMedia("(min-width: 1024px)");
 let go = (url) => { location.href = url; };
 /** app.js routes inside the single page; other pages load the address. */
 export const setNavigator = (fn) => { go = fn; };
-export const navigate = (url) => go(url);
-
-// the mark: an "o" pulled open with a candle in the gap (same path as /logo.svg)
-const LOGO = '<svg viewBox="8 8 112 112" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M52 19.59V38.7A28 28 0 0 0 52 89.3v19.11A46 46 0 0 1 52 19.59zM76 19.59V38.7A28 28 0 0 1 76 89.3v19.11A46 46 0 0 0 76 19.59zM60.5 8h7v34H74v44h-6.5v34h-7V86H54V42h6.5z"/></svg><span class="rest">opendex</span>';
+const navigate = (url) => go(url);
 
 export function initShell(active) {
   const side = $("#side"), top = $("#top");
   side.replaceChildren(
     el("div", { class: "side-head" },
-      el("a", { class: "mark", href: "/", "aria-label": "opendex home", html: LOGO }),
+      el("a", { class: "mark", href: "/app", "aria-label": `${site.name} home`, html: site.logo }),
       el("button", { class: "icon-btn", type: "button", id: "drawerClose", "aria-label": "Close menu", html: icon("x", 18), hidden: true })),
     el("nav", { class: "side-nav", "aria-label": "Main" },
       NAV.map(([key, href, ico, label]) => el("a", { href, "data-nav": key, title: label, html: icon(ico, 18) }, el("span", { text: label }))),
@@ -36,9 +29,9 @@ export function initShell(active) {
         el("span", { text: "Watchlist" }), el("span", { class: "n", id: "watchN" })),
       el("div", { class: "w-list", id: "watchList" })),
     el("div", { class: "side-foot" },
-      el("nav", { class: "side-more", "aria-label": "About opendex" }, MORE.map(([key, href, ico, label]) => {
+      el("nav", { class: "side-more", "aria-label": `About ${site.name}` }, site.links.map(([label, href, ico]) => {
         const ext = href.startsWith("http");
-        return el("a", { href, "data-nav": key, title: label, target: ext ? "_blank" : null, rel: ext ? "noopener" : null, html: icon(ico, 15) }, el("span", { text: label }));
+        return el("a", { href, "data-nav": href.slice(1), title: label, target: ext ? "_blank" : null, rel: ext ? "noopener" : null, html: icon(ico, 15) }, el("span", { text: label }));
       })),
       el("div", { class: "side-status" },
         el("p", { class: "health", id: "health", "aria-live": "off" }),
@@ -46,7 +39,7 @@ export function initShell(active) {
 
   top.replaceChildren(
     el("button", { class: "icon-btn menu-btn", type: "button", id: "menuBtn", "aria-label": "Open menu", "aria-controls": "side", "aria-expanded": "false", html: icon("menu", 20) }),
-    el("a", { class: "mark", href: "/", "aria-label": "opendex home", html: LOGO }),
+    el("a", { class: "mark", href: "/app", "aria-label": `${site.name} home`, html: site.logo }),
     el("div", { class: "search", role: "search" },
       el("span", { class: "s-ico", html: icon("search", 16) }),
       el("input", { id: "q", type: "search", placeholder: "Search mint, symbol or name", autocomplete: "off", spellcheck: "false", enterkeyhint: "search",
@@ -157,7 +150,7 @@ async function health() {
       const h = await api("/api/health");
       box.replaceChildren(...(h.connected
         ? [el("b", { text: count(h.tradesPerMin) }), " trades/min", el("br"), count(h.coinsTracked) + " coins · " + (h.lagSec == null ? "" : age(h.lagSec) + " behind")]
-        : ["Indexer reconnecting"]));
+        : [h.resting === "limit" ? "Paused until midnight UTC" : h.resting ? "Waking the indexer" : "Indexer reconnecting"]));
       box.title = h.connected ? "From /api/health: trades the indexer read in the last minute, coins it tracks, and how far behind the chain it is." : "";
     } catch { box.textContent = ""; }
   });
@@ -168,7 +161,7 @@ function initSearch(top) {
   const input = $("#q", top), box = $("#results", top), wrap = $(".search", top);
   let timer, seq = 0, sel = -1;
   const rows = () => $$(".r", box);
-  const hide = () => { box.hidden = true; box.replaceChildren(); sel = -1; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
+  const hide = () => { clearTimeout(timer); seq++; box.hidden = true; box.replaceChildren(); sel = -1; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
   const show = (...kids) => { box.replaceChildren(...kids); box.hidden = false; input.setAttribute("aria-expanded", "true"); };
   const mark = (i) => {
     rows().forEach((a, j) => a.setAttribute("aria-selected", String(j === i)));
@@ -202,7 +195,7 @@ function initSearch(top) {
     }
   }
   const open = (href) => { close(); input.value = ""; input.blur(); navigate(href); };
-  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 150); });
+  input.addEventListener("input", () => { sel = -1; clearTimeout(timer); timer = setTimeout(run, 150); });
   input.addEventListener("focus", () => { if (input.value.trim() && box.hidden) run(); });
   input.addEventListener("keydown", (e) => {
     const n = rows().length;

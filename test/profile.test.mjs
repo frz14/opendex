@@ -64,7 +64,7 @@ test("the shared pump authority can never edit", async () => {
   const shared = [...SHARED_AUTHORITIES][0];
   const r = await verifyProfile(await sign(w), [shared], 0, NOW);
   assert.equal(r.status, 403);
-  // even if the shared key itself could sign, canEdit refuses it: simulate by listing the signer as shared
+  // even if the shared key itself could sign, mayEdit refuses it: simulate by listing the signer as shared
   SHARED_AUTHORITIES.add(w.addr);
   try {
     const r2 = await verifyProfile(await sign(w), [w.addr], 0, NOW);
