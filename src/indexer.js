@@ -62,6 +62,8 @@ export class Indexer extends DurableObject {
     this.idleSecs = 60 * (Number(env.STREAM_IDLE_MIN) || 0); // 0 = always on
     this.dayLimit = 1e6 * (Number(env.STREAM_MB_PER_DAY) || 0); // 0 = no limit
     this.used = { day: 0, bytes: 0 };
+    this.seenAt = 0; // last event before this restart
+    this.gaps = []; // [from, to] in the last day when the stream was off: no price is known in there
     this.sums = null; // { at, rows } all coin summaries, shared by every tab
     this.tradersCache = new Map(); // mint -> { at, r }
     ctx.blockConcurrencyWhile(async () => {
@@ -72,6 +74,8 @@ export class Indexer extends DurableObject {
       for (const r of this.sql.exec("SELECT DISTINCT mint FROM candles WHERE t >= ?", since)) this.recompute.add(r.mint);
       const [day, bytes] = String(this.kv("streamUsed") || "0:0").split(":").map(Number);
       this.used = { day, bytes };
+      this.seenAt = Number(this.kv("lastEvent")) || 0;
+      this.gaps = JSON.parse(this.kv("gaps") || "[]");
       // the queue is memory only: coins still waiting for their metadata when we stopped
       for (const r of this.sql.exec("SELECT mint FROM coins WHERE meta_at IS NULL AND meta_tries < 3 AND coalesce(last_t, first_seen) >= ?", since)) this.metaQueue.add(r.mint);
       if (!(await ctx.storage.getAlarm())) await ctx.storage.setAlarm(Date.now() + 100);
@@ -150,7 +154,12 @@ export class Indexer extends DurableObject {
     if (!r?.value) return;
     const t = now();
     // Trades made while we weren't listening are missing, so "every wallet in the last hour" can only be said from here on.
-    if (t - this.h.lastEventAt > 60) this.wallets.horizon = this.makers.horizon = t;
+    const before = Math.max(this.h.lastEventAt, this.seenAt);
+    if (t - before > 60) {
+      this.wallets.horizon = this.makers.horizon = t;
+      this.gaps = [...this.gaps.filter((g) => g[1] > t - DAY), [before, t]];
+      this.kv("gaps", JSON.stringify(this.gaps));
+    }
     this.h.lastEventAt = t;
     this.h.events++;
     this.fails = 0;
@@ -286,6 +295,7 @@ export class Indexer extends DurableObject {
     if (t - this.lastSweep >= 600) { this.lastSweep = t; await this.step(t, "sweep", () => this.sweep(t)); }
     this.h.minuteEvents.push([t, this.h.events, this.h.trades || 0]);
     while (this.h.minuteEvents.length && this.h.minuteEvents[0][0] < t - 60) this.h.minuteEvents.shift();
+    if (this.h.lastEventAt) this.kv("lastEvent", this.h.lastEventAt);
     this.kv("streamUsed", `${this.used.day}:${this.used.bytes}`); // a restart must not reset the day's limit
     await this.ctx.storage.setAlarm(Date.now() + (rest ? 60_000 : TICK_MS));
   }
@@ -481,7 +491,9 @@ export class Indexer extends DurableObject {
       // A change needs a real starting price: a candle from before the window, or the coin's launch inside it.
       // A coin we only started watching mid-life has neither for long windows, so it shows no change rather than a wrong one.
       const launched = c.created_at && c.created_at >= t - secs;
-      const ref = w && (w.firstT < t - secs || launched) ? w.ref[k] : launched ? l.first : null;
+      // Nor is a price known at a moment the stream was off: the last one before a long sleep is not "an hour ago".
+      const from = t - secs, watched = w && w.firstT < from && !this.gaps.some(([a, b]) => a < from && from < b);
+      const ref = launched ? (w ? w.ref[k] : l.first) : watched ? w.ref[k] : null;
       change[k] = ref ? (l.price / ref - 1) * 100 : null;
       volSol[k] = (inWin ? w.volSol[k] : 0) + (open?.v || 0);
       vol[k] = volSol[k] * usd;
