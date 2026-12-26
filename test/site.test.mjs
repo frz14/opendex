@@ -35,3 +35,12 @@ test("the page that may be framed carries no wallet or swap code", () => {
   walk("embed.js");
   assert.ok(seen.has("chart.js") && !seen.has("swap.js") && !seen.has("swap-panel.js"), [...seen].join());
 });
+
+test("plain http is sent to https on the live site, and left alone in local dev", async () => {
+  const env = { ASSETS: { fetch: async () => new Response("x") } };
+  const go = (scheme) => worker.fetch(new Request("http://my-dex.com/t/abc?x=1", { headers: scheme ? { "cf-visitor": `{"scheme":"${scheme}"}` } : {} }), env);
+  const r = await go("http");
+  assert.deepEqual([r.status, r.headers.get("location")], [301, "https://my-dex.com/t/abc?x=1"]);
+  assert.equal((await go("https")).status, 200);
+  assert.equal((await go()).status, 200);
+});

@@ -17,6 +17,8 @@ const indexer = (env) => env.INDEXER.get(env.INDEXER.idFromName("main"));
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // Cloudflare says here which scheme the visitor used; local dev has no such header. Wallets must never connect over plain http.
+    if (req.headers.get("cf-visitor")?.includes('"http"')) return Response.redirect("https://" + url.host + url.pathname + url.search, 301);
     // "/" is the landing page. A fork that deletes landing.html gets the app there: missing files fall back to index.html.
     if (url.pathname === "/") return env.ASSETS.fetch(new Request(new URL("/landing", url), req));
     if (url.pathname.startsWith("/embed/")) return env.ASSETS.fetch(new Request(new URL("/embed", url), req));
