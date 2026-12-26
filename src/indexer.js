@@ -121,17 +121,22 @@ export class Indexer extends DurableObject {
     this.askedAt = now();
     if (asleep) this.ctx.storage.setAlarm(Date.now() + 10);
   }
+  noStream(e) { this.h.error = String(e.message).replace(/api-key=[^&\s]+/g, "api-key=***"); console.error("connect", this.h.error); }
   hangUp() {
-    try { this.ws?.close(); } catch { /* already gone */ }
-    this.ws = null;
+    const ws = this.ws;
+    this.ws = null; // first, so its close event is not taken for a drop
     this.h.connected = false;
+    try { ws?.close(); } catch { /* already gone */ }
   }
   async connect() {
     if (this.ws || now() < this.retryAt) return;
     this.retryAt = now() + Math.min(300, 5 * 2 ** this.fails++); // 5 s, 10 s ... 5 min until events arrive again
     const url = rpcUrl(this.env);
     if (!url) throw new Error("SOLANA_RPC_URL is not set");
-    const res = await fetch(url, { headers: { Upgrade: "websocket" }, signal: AbortSignal.timeout(10_000) });
+    // Not AbortSignal.timeout: the signal stays tied to the socket, and would cut the live stream 10 s after it opened.
+    const slow = new AbortController(), timer = setTimeout(() => slow.abort(new Error("the RPC took over 10 s to answer")), 10_000);
+    let res;
+    try { res = await fetch(url, { headers: { Upgrade: "websocket" }, signal: slow.signal }); } finally { clearTimeout(timer); }
     const ws = res.webSocket;
     if (!ws) throw new Error(`websocket upgrade refused: HTTP ${res.status}`);
     ws.accept();
@@ -139,7 +144,13 @@ export class Indexer extends DurableObject {
     this.h.connected = true;
     this.h.connectedAt = now();
     [PUMP, PUMPSWAP].forEach((p, i) => ws.send(JSON.stringify({ jsonrpc: "2.0", id: i + 1, method: "logsSubscribe", params: [{ mentions: [p] }, { commitment: "confirmed" }] })));
-    const drop = () => { if (this.ws === ws) { this.ws = null; this.h.connected = false; } };
+    const drop = (e) => {
+      if (this.ws !== ws) return;
+      console.warn("stream closed", e.code, String(e.reason || e.message || "").slice(0, 120), "after", now() - this.h.connectedAt, "s");
+      this.ws = null;
+      this.h.connected = false;
+      this.connect().catch((x) => this.noStream(x)); // now, not at the next tick: every second without it is lost trades
+    };
     ws.addEventListener("message", (m) => { try { this.onMessage(m.data); } catch (e) { console.error("ingest", e.stack || e); } });
     ws.addEventListener("close", drop);
     ws.addEventListener("error", drop);
@@ -281,7 +292,7 @@ export class Indexer extends DurableObject {
     if (this.h.connected && t - Math.max(this.h.lastEventAt, this.h.connectedAt || 0) > 30) this.hangUp();
     const rest = this.resting(t);
     if (rest) { this.hangUp(); this.fails = this.retryAt = 0; }
-    else try { await this.connect(); } catch (e) { this.h.error = String(e.message).replace(/api-key=[^&\s]+/g, "api-key=***"); console.error("connect", this.h.error); }
+    else try { await this.connect(); } catch (e) { this.noStream(e); }
     await this.step(t, "closeMinutes", () => this.closeMinutes(t));
     if (!rest) await this.step(t, "pools", () => this.resolvePools());
     if (!rest) await this.step(t, "images", () => this.fetchImages());
@@ -299,7 +310,11 @@ export class Indexer extends DurableObject {
     this.kv("streamUsed", `${this.used.day}:${this.used.bytes}`); // a restart must not reset the day's limit
     await this.ctx.storage.setAlarm(Date.now() + (rest ? 60_000 : TICK_MS));
   }
-  async step(t, name, f) { try { await f(); } catch (e) { console.error(name, e.stack || e); } }
+  async step(t, name, f) {
+    const from = Date.now(); // stands still during pure CPU work on Workers, moves across I/O
+    try { await f(); } catch (e) { console.error(name, e.stack || e); }
+    if (Date.now() - from > 2000) console.warn("slow step", name, Date.now() - from, "ms");
+  }
 
   closeMinutes(t) {
     const closed = [...this.unflushed, ...this.minutes.close(Math.floor(t / 60) * 60)];

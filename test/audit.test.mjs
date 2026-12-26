@@ -175,3 +175,27 @@ test("after a gap in the stream, makers aren't counted over time nobody watched"
   ix.onMessage(ping);
   assert.ok(ix.health().makersWindow <= 1 && ix.health().tradersWindow <= 1);
 });
+
+test("a dropped stream is opened again at once; one we hung up stays closed", async () => {
+  const { ix } = await makeIndexer();
+  const real = globalThis.fetch, sockets = [], realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => clock;
+  const signals = [], timed = new Set(), timeout = AbortSignal.timeout;
+  AbortSignal.timeout = (ms) => { const s = timeout.call(AbortSignal, ms); timed.add(s); return s; };
+  globalThis.fetch = async (_, o) => { signals.push(o.signal); const on = {}, ws = { accept() {}, send() {}, close() { on.close?.({ code: 1000 }); }, addEventListener: (k, f) => (on[k] = f), on }; sockets.push(ws); return { status: 101, webSocket: ws }; };
+  try {
+    await ix.connect();
+    sockets[0].on.message({ data: JSON.stringify({ params: { result: { value: { err: {} } } } }) }); // it worked: no back-off
+    clock += 54_000;
+    sockets[0].on.close({ code: 1006 });
+    sockets[0].on.error({ message: "same drop, told twice" });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual([sockets.length, ix.h.connected], [2, true]);
+    clock += 60_000;
+    ix.hangUp();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual([sockets.length, ix.h.connected], [2, false]);
+    assert.ok(!signals.some((s) => timed.has(s)) && !process.getActiveResourcesInfo().includes("Timeout"), "no timer is left that could cut the open stream");
+  } finally { AbortSignal.timeout = timeout; globalThis.fetch = real; Date.now = realNow; }
+});
