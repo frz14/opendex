@@ -7,7 +7,7 @@ export default {
   links: [["Rules", "/rules", "scale"], ["Build", "/", "code"], ["GitHub", "https://github.com/frz14/opendex", "github"]],
   swap: {
     // false shows a link to Jupiter instead of the swap panel
-    enabled: !/(^|\.)opendex\.bid$/.test(globalThis.location?.hostname ?? ""), // off on the flagship until its owner turns it on
+    enabled: true,
     // Your fee, on top of nothing: Jupiter drops its own fee while yours is set, and keeps 20% of it. 50 to 255 basis points.
     // Set both. Make the referral account at referral.jup.ag, and a token account in it for SOL: without that the swap
     // still goes through and you earn nothing. Empty = no fee of yours.

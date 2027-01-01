@@ -19,3 +19,4 @@
 - **2026-12-26 Embed:** `/embed/<mint>` is the only page other sites may frame, because it has no wallet and no swap in it.
 - **2026-12-26 Portfolio:** reads a wallet's balances and never asks for a signature. Likely fakes are shown but left out of the total.
 - **2026-12-26 Stream guards:** the paid stream sleeps after 5 minutes with no visitors and stops at a daily data limit. Made because the stream is what costs money. Both are settings in `wrangler.jsonc`.
+- **2027-01-01 Swap on:** the owner turned the swap on at opendex.bid. No fee of ours; Jupiter charges its own.

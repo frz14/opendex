@@ -150,7 +150,7 @@ async function health() {
       const h = await api("/api/health");
       box.replaceChildren(...(h.connected
         ? [el("b", { text: count(h.tradesPerMin) }), " trades/min", el("br"), count(h.coinsTracked) + " coins · " + (h.lagSec == null ? "" : age(h.lagSec) + " behind")]
-        : [h.resting === "limit" ? "Paused until midnight UTC" : h.resting ? "Waking the indexer" : "Indexer reconnecting"]));
+        : [h.resting === "limit" ? "Paused until midnight UTC" : h.resting ? "Waking the indexer" : h.error ? "Live data is off" : "Indexer reconnecting"]));
       box.title = h.connected ? "From /api/health: trades the indexer read in the last minute, coins it tracks, and how far behind the chain it is." : "";
     } catch { box.textContent = ""; }
   });

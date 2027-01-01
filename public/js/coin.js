@@ -556,7 +556,8 @@ function draw(root, mint, first, signal) {
         coin.completedAt ? row("Graduated", ago(coin.completedAt, " ago")) : null].filter(Boolean));
     }
 
-    const lk = JSON.stringify([flags, coin.suspect]);
+    const blind = coin.priceUsd == null; // no live data: the fake-coin rules had nothing to judge
+    const lk = JSON.stringify([flags, coin.suspect, blind]);
     if (lk !== flagsKey) {
       flagsKey = lk;
       const fake = flags.filter((f) => (coin.suspect || []).includes(f.id)), copyOf = fake.find((f) => f.copyOf)?.copyOf;
@@ -568,7 +569,8 @@ function draw(root, mint, first, signal) {
       flagList.replaceChildren(...(rest.length
         ? rest.map((f) => el("li", { class: f.level, html: icon(f.level === "warn" ? "alert" : "info", 15) }, el("span", { text: f.text },
           f.copyOf ? [" ", el("a", { class: "lnk", href: "/t/" + f.copyOf, text: "See that coin" })] : null)))
-        : [el("li", { html: icon("check", 15) }, el("span", { text: fake.length ? "No other flags raised." : "No flags raised." }))]));
+        : [blind ? el("li", { html: icon("info", 15) }, el("span", { text: "Not checked: there is no live data for this coin right now." }))
+          : el("li", { html: icon("check", 15) }, el("span", { text: fake.length ? "No other flags raised." : "No flags raised." }))]));
     }
 
     paintHolders();

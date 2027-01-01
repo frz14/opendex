@@ -434,8 +434,8 @@ export function mount(root, { tab, signal }) {
   function emptyLine() {
     if (activeFilters()) return line.replaceChildren("No coins match these filters. ", el("a", { href: location.pathname, text: "Clear filters", onclick: (e) => { e.preventDefault(); clearFilters(); reset(); } }));
     if (!isWatch) api("/api/health").then((h) => { // an indexer that just started has an empty hour behind it
-      if (signal.aborted || last.length || activeFilters() || !(h.resting || h.makersWindow < 600)) return;
-      line.textContent = h.resting === "limit" ? "Live data is paused until midnight UTC. Today's data limit is used up." : "The indexer just woke up. Coins show here as they trade, usually within a minute or two.";
+      if (signal.aborted || last.length || activeFilters() || !(h.resting || h.error || h.makersWindow < 600)) return;
+      line.textContent = h.resting === "limit" ? "Live data is paused until midnight UTC. Today's data limit is used up." : h.error && !h.connected ? "Live data is off right now: the data provider is refusing our connection. Coins come back when it reconnects." : "The indexer just woke up. Coins show here as they trade, usually within a minute or two.";
     }, () => {});
     line.replaceChildren(...({
       trending: rank === "volume" ? ["No coin has traded in this window yet."] : ["No coin clears the trending bar right now: 20 trades in the last hour, 5 of them buys, and 1 SOL of liquidity. ", el("a", { href: "/rules#trending", text: "The rules" })],
