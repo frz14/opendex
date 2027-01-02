@@ -2,6 +2,29 @@
 
 Everything is JSON, read-only except `POST /api/profile`. No keys. Prices are in USD unless the name ends in `Sol`. Amounts in SOL are plain numbers (not lamports) in responses. Times are unix seconds.
 
+## When the indexer is not live (keyless answers)
+The stream is not live when there is no `SOLANA_RPC_URL`, it is not connected (never, asleep, or today's data limit is used up), or it connected less than 2 minutes ago. The same routes then answer in the same shapes from [Jupiter's Tokens API](https://developers.jup.ag/docs/tokens/v2) and [GeckoTerminal](https://www.geckoterminal.com/dex-api), neither of which needs a key. Every answer from `/api/coins`, `/api/search`, `/api/coin`, `/api/candles`, `/api/trades` and `/api/health` says where it came from: `source: "jupiter"` (keyless, candles and trades included) or `source: "indexer"`. The code is `src/keyless.js`. GeckoTerminal asks to be credited wherever its charts and trades are shown.
+
+| Route | Keyless answer |
+|---|---|
+| `coins` | Trending, gainers, volume and graduated are made from Jupiter's trending and most traded coins for the window (pump.fun only, graduated adds the newest), `new` from the newest 30. Listing, rank, likely fakes and filters are the same rules as always. `graduating` is empty with `needsIndexer: true` |
+| `search` | pump.fun coins, those with no likely-fake reason first, then the most liquid |
+| `coin` | one Jupiter search by mint |
+| `candles` | the last 300 candles of the coin's biggest pool. `buys` and `sells` are null |
+| `trades` | the last 50 of that pool. `sol` is null when the pool is not against SOL; `dev` is null when the creator isn't known |
+
+GeckoTerminal refuses most requests from Cloudflare's shared addresses. When it refuses the Worker, `candles` and `trades` answer `{ candles: [] | trades: [], via: "geckoterminal", pool, creator }` and the site's own pages then ask GeckoTerminal from the visitor's browser (`public/js/gecko.js`), which means GeckoTerminal sees that visitor's address and the coin. A client of this API should do the same, or use GeckoTerminal directly.
+| `holders`, `traders` | 503 `{ error }`: they need the live indexer |
+
+What is different from the indexer's numbers:
+- `null` means the source can't say: `firstSeen`, `sniperPct`, `botPct`, `originalLinks`, `stats.buyers`, `stats.sellers`, `reservesSol`, and any window Jupiter has no numbers for. `spark` is empty. `curvePct` is 100 once graduated, else null.
+- `liqUsd` is Jupiter's own figure: on the same scale as ours (both sides of the pool) but not the same number. Against the real reserves of graduated coins' pools it ran from half to 1.5 times ours on 1 January 2027. It is null on the bonding curve, where Jupiter counts virtual SOL. The listing bar and the likely-fake rules still use that figure.
+- `vol`, `txns` and `makers` are Jupiter's, over all the venues it watches. `makers` is its number of traders.
+- `devCoins` and `devGrads` are every coin the creator ever made or graduated, not the last 7 days.
+- `mcapUsd` is total supply times price, as ours is.
+- The `churn` rule never fires, and there is no `devSold` flag.
+- A list can be 15 s old, a search 30 s, a coin or candles 10 s, trades 5 s, and older when a source is down or over its limit. With nothing held the answer is 503 `{ error }`.
+
 ## Coin summary (used in lists)
 ```json
 {
@@ -109,6 +132,7 @@ Unchanged shape. Optional `?maker=<wallet>` returns only that wallet's trades fr
 - Trades and traders carry `dev: true|false`. `/api/traders` and `/api/holders` are 404 for coins we have never seen. `holders.amount` and `supply` are in whole tokens.
 
 ### Health fields (2026-12-07)
+`source`: `"indexer"` while the stream is live, else `"jupiter"` (see keyless answers above).
 `resting`: null, `"idle"` (nobody has read a list or a coin for `STREAM_IDLE_MIN` minutes, so the stream is off; reading one wakes it) or `"limit"` (`STREAM_MB_PER_DAY` is used up until midnight UTC). `streamMbToday`: megabytes streamed since midnight UTC.
 `makersWindow` (seconds of complete makers/buyers/sellers history, up to 24 h), `makerEntries`, `tradersWindow` (seconds covered by `/api/traders`, up to 6 h), `walletEntries`. Makers counts hash each wallet to 32 bits per coin, so two wallets can very rarely be counted as one.
 Graduated pump.fun coins are priced only from the PumpSwap pool pump.fun migrated them into (derived from the mint). Curve progress uses the coin's own starting token reserves when we saw its CreateEvent, else pump.fun's standard 793,100,000.

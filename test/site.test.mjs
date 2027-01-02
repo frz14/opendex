@@ -44,3 +44,9 @@ test("plain http is sent to https on the live site, and left alone in local dev"
   assert.equal((await go("https")).status, 200);
   assert.equal((await go()).status, 200);
 });
+
+test("the Trending bar the coin page shows is the one the rules enforce", async () => {
+  const { LIQ_MIN, TRADES_MIN, BUYS_MIN } = await import("../src/rules.js");
+  const bar = readFileSync(root + "/public/js/coin.js", "utf8").match(/const BAR = \{ liqSol: (\d+), trades: (\d+), buys: (\d+) \}/);
+  assert.deepEqual(bar.slice(1).map(Number), [LIQ_MIN / 1e9, TRADES_MIN, BUYS_MIN]);
+});

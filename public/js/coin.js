@@ -3,10 +3,12 @@
 // window's height and the pane and the panel scroll inside themselves. Each number is shown in one place only. Every
 // figure comes from /api/coin, /candles, /trades, /traders, /holders, /meta and /health.
 import { site, api, $, $$, el, avatar, ring, price, usd, count, pct, amount, sol, when, ago, age, every, icon, brand, solMark, short, symbolOf, nameOf, onCurve,
-  serverNow, WINS, WIN_LABEL, WIN_SEC, copyBtn, copyText, starBtn, ROLE, signedBy, fieldsHash, sha256Hex, b64decode, ed25519Verify } from "./common.js";
+  serverNow, WINS, WIN_LABEL, WIN_SEC, copyBtn, copyText, starBtn, recent, ROLE, signedBy, fieldsHash, sha256Hex, b64decode, ed25519Verify } from "./common.js";
 import { candleChart, RES } from "./chart.js";
 import { swapPanel } from "./swap-panel.js";
 
+// the bar a coin clears to be on Trending, as in src/rules.js (test/site.test.mjs keeps the two in step)
+const BAR = { liqSol: 1, trades: 20, buys: 5 };
 const solscan = (kind, id) => `https://solscan.io/${kind}/${id}`;
 const narrow = matchMedia("(max-width: 1099px)");
 const child = (signal) => { const c = new AbortController(); signal.addEventListener("abort", () => c.abort(), { once: true }); return c; };
@@ -14,10 +16,10 @@ const child = (signal) => { const c = new AbortController(); signal.addEventList
 const share = (p) => (p >= 1 ? p.toFixed(1) + "%" : p >= 0.01 ? p.toFixed(2) + "%" : p > 0 ? "<0.01%" : "0%");
 const LINK = { website: ["Website", () => icon("globe", 16)], x: ["X", () => brand("x", 14)], twitter: ["X", () => brand("x", 14)],
   telegram: ["Telegram", () => brand("telegram", 15)], discord: ["Discord", () => brand("discord", 16)] };
-const holdWhy = (e) => (e.status === 503 ? "Holder data is busy. Try again in a minute." : e.status === 429 ? "Too many requests from this connection. Wait a minute."
+const holdWhy = (e) => (e.status === 503 ? e.message : e.status === 429 ? "Too many requests from this connection. Wait a minute."
   : e.status === 502 ? "Couldn't read holders from the chain just now." : e.message);
 
-export async function mount(root, { mint, signal }) {
+export async function mount(root, { mint, signal, close }) {
   document.title = `Coin · ${site.name}`;
   root.replaceChildren(el("div", { class: "coin", "aria-busy": "true" },
     el("div", { class: "c-main" },
@@ -37,7 +39,7 @@ export async function mount(root, { mint, signal }) {
       }
     }, poll.signal);
   });
-  if (!signal.aborted) draw(root, mint, first, signal);
+  if (!signal.aborted) draw(root, mint, first, signal, close);
 }
 
 function notSeen(mint) {
@@ -70,7 +72,7 @@ function moreMenu(copies, links, signal) {
   });
   menu.addEventListener("click", (e) => { if (e.target.closest("a")) close(); });
   async function copy(text) {
-    const ok = await copyText(text);
+    const ok = typeof text === "function" ? await text() : await copyText(text);
     close(true);
     btn.innerHTML = icon(ok ? "check" : "x", 18, 2);
     btn.classList.add(ok ? "ok" : "bad");
@@ -82,8 +84,9 @@ function moreMenu(copies, links, signal) {
   return wrap;
 }
 
-function draw(root, mint, first, signal) {
-  let { coin, profile, flags } = first;
+function draw(root, mint, first, signal, close) {
+  let { coin, profile, flags, source } = first;
+  recent.add(coin);
   let tab = narrow.matches ? "info" : "txns", win = "h1", mode = "price", unit = "usd", devMarks = true;
   let maker = null, side = "", minUsd = null, devOnly = false, chart = null, res = "1m";
   let meta = null, metaAt = 0; // the creator's own description and links: unsigned, outranked by a signed profile
@@ -93,7 +96,7 @@ function draw(root, mint, first, signal) {
 
   // ---------- header: who it is, the three numbers a trade starts from, and the one action ----------
   const avBox = el("div", { class: "ch-av" }, avatar(coin));
-  const h1 = el("h1"), nm = el("span", { class: "nm" }), venueEl = el("span", { class: "c-ven" }), ageEl = el("span", { class: "age", hidden: true }), linksEl = el("span", { class: "links" });
+  const h1 = el("h1"), nm = el("span", { class: "nm" }), venueEl = el("span"), ageEl = el("span", { class: "age", hidden: true }), linksEl = el("span", { class: "links" });
   if (coin.createdAt) ageEl.append("Created ", ago(coin.createdAt, " ago"));
   else if (coin.firstSeen) {
     const a = ago(coin.firstSeen, " ago");
@@ -104,14 +107,53 @@ function draw(root, mint, first, signal) {
   ageEl.hidden = !ageEl.firstChild;
   const fig = (label, cls) => { const v = el("dd"); return [el("div", { class: cls }, el("dt", { class: "lbl", text: label }), v), v]; };
   const [fMc, vMc] = fig("Market cap", "f-mc"), [fPx, vPx] = fig("Price"), [fLiq, vLiq] = fig("Liquidity");
-  const more = moreMenu([["Copy page link", location.origin + "/t/" + mint],
+  // The chart as a picture for posting: what is on screen, under the coin's name, price and market cap.
+  async function chartImage() {
+    const shot = chart?.shot();
+    if (!shot) return false;
+    const k = shot.width / chartBox.clientWidth || 1, pad = 24 * k, top = 76 * k, foot = 44 * k, css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
+    const c = Object.assign(document.createElement("canvas"), { width: shot.width + pad * 2, height: shot.height + top + foot }), g = c.getContext("2d");
+    const font = (w, px) => { g.font = `${w} ${px * k}px "Host Grotesk", system-ui, sans-serif`; };
+    g.fillStyle = v("--bg");
+    g.fillRect(0, 0, c.width, c.height);
+    g.textBaseline = "middle";
+    font(700, 26); g.fillStyle = v("--text");
+    const name = [...sym()].slice(0, 24).join("");
+    g.fillText(name, pad, top / 2);
+    const x = pad + g.measureText(name).width + 14 * k;
+    font(500, 16); g.fillStyle = v("--muted");
+    if (coin.mcapUsd) g.fillText(usd(coin.mcapUsd) + " market cap", x, top / 2 + 2 * k);
+    const w = coin.change?.h24 != null ? "h24" : "h1", [t, cls] = pct(coin.change?.[w]);
+    g.textAlign = "right";
+    let r = c.width - pad;
+    if (t) { font(600, 18); g.fillStyle = v(cls === "up" ? "--up" : cls === "down" ? "--down" : "--muted"); const s = `${t} ${WIN_LABEL[w]}`; g.fillText(s, r, top / 2 + k); r -= g.measureText(s).width + 14 * k; }
+    font(650, 22); g.fillStyle = v("--text");
+    g.fillText(price(coin.priceUsd) || "", r, top / 2);
+    g.drawImage(shot, pad, top);
+    font(500, 14); g.fillStyle = v("--muted");
+    g.fillText(new Date().toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), c.width - pad, c.height - foot / 2);
+    g.textAlign = "left";
+    g.fillText(`${location.host}/t/${mint}`, pad, c.height - foot / 2);
+    const blob = new Promise((done) => c.toBlob(done, "image/png"));
+    try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); return true; } // a promise keeps the click's permission in Safari
+    catch { // no image clipboard here: save the file instead
+      const a = el("a", { href: URL.createObjectURL(await blob), download: `${name}-chart.png` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      return true;
+    }
+  }
+  const more = moreMenu([["Copy chart image", chartImage], ["Copy page link", location.origin + "/t/" + mint],
     ["Copy chart embed", `<iframe src="${location.origin}/embed/${mint}" width="100%" height="420" style="border:0" title="Live price chart"></iframe>`]], [["Solscan", solscan("token", mint)], pumpCoin ? ["pump.fun", `https://pump.fun/coin/${mint}`] : null,
     ["Search on X", `https://x.com/search?q=${mint}&f=live`]].filter(Boolean), signal);
   const head = el("header", { class: "c-head" }, avBox,
     el("div", { class: "c-id" }, el("div", { class: "c-nm" }, h1, nm),
       el("div", { class: "meta" }, venueEl, ageEl, copyBtn(mint, "Copy contract address", "ca", 13, [short(mint, 4)]), linksEl)),
     el("dl", { class: "c-figs" }, fMc, fPx, fLiq),
-    el("div", { class: "c-acts" }, starBtn(mint, signal), more,
+    el("div", { class: "c-acts" },
+      el("button", { class: "icon-btn rail-show", type: "button", "aria-label": "Show the list", title: "Show the list  [", html: icon("panel", 18), onclick: () => dispatchEvent(new Event("opendex:rail")) }),
+      starBtn(mint, signal), more,
+      close ? el("button", { class: "icon-btn c-close", type: "button", "aria-label": "Close this coin", title: "Back to the list  Esc", html: icon("x", 18), onclick: close }) : null,
       site.swap.enabled // the panel is beside the chart on wide screens, so its button shows only where the panel is a tab away
         ? el("button", { class: "btn c-swap in", type: "button", html: icon("swap", 16) + "Swap", onclick: () => { setTab("info"); $("#swap").scrollIntoView({ block: "center" }); } })
         : el("a", { class: "btn c-swap", href: `https://jup.ag/swap/SOL-${mint}`, target: "_blank", rel: "noopener", title: "Swap on Jupiter", html: icon("swap", 16) },
@@ -224,7 +266,7 @@ function draw(root, mint, first, signal) {
     el("thead", {}, el("tr", {}, head8.map(([t, c]) => el("th", { scope: "col", class: c, title: t === sym() ? t : null, text: t })))), tbody));
   let trades = [], shownTrades = null, tradesPaused = false, tradesWaiting = false;
   const rowsBySig = new Map();
-  const usdOf = (t) => (solUsd() ? t.sol * solUsd() : t.tokens * t.priceUsd);
+  const usdOf = (t) => (t.sol != null && solUsd() ? t.sol * solUsd() : t.tokens * t.priceUsd); // a pool against USDC moves no SOL
   const who = (w, dev, title) => el("button", { type: "button", class: "who", title }, short(w, 4), dev ? el("span", { class: "dev", text: "DEV" }) : null);
   function tradeRow(t) {
     const buy = t.side === "buy", cls = buy ? "up" : "down", w = who(t.user, t.dev, `Show only this wallet's trades\n${t.user}`);
@@ -234,7 +276,7 @@ function draw(root, mint, first, signal) {
       el("td", { class: "l " + cls, text: buy ? "Buy" : "Sell" }),
       el("td", { class: cls, text: usd(usdOf(t)) }),
       el("td", { class: "c-hide", text: amount(t.tokens) }),
-      el("td", { text: sol(t.sol) }),
+      el("td", { text: sol(t.sol) || "–" }),
       el("td", { class: "c-hide", text: price(t.priceUsd) }),
       el("td", {}, w),
       el("td", {}, el("a", { class: "tx", href: solscan("tx", t.sig), target: "_blank", rel: "noopener", title: "View on Solscan", "aria-label": "View transaction on Solscan", html: icon("ext", 14) })));
@@ -375,7 +417,7 @@ function draw(root, mint, first, signal) {
       el("div", { class: "bs" }, el("span", {}, el("span", { class: "lbl", text: a }), r.a), el("span", {}, el("span", { class: "lbl", text: b }), r.b)), r.ratio);
     return r;
   };
-  const sTx = split("Txns", "Buys", "Sells"), sVol = split("Volume", "Buy vol", "Sell vol"), sMk = split("Makers", "Buyers", "Sellers");
+  const sTx = split("Trades", "Buys", "Sells"), sVol = split("Volume", "Bought", "Sold"), sMk = split("Traders", "Buyers", "Sellers");
   const netV = el("b"), netEl = el("div", { class: "net", title: "Buy volume minus sell volume in this window" }, el("span", { class: "lbl", text: "Net volume" }), netV);
   // makers count only over a window the indexer watched without a gap; until then the row says how much it has watched
   const mkText = el("span"), mkBar = el("i"), mkWait = el("div", { class: "mk-wait" }, mkText, el("span", { class: "watched", "aria-hidden": "true" }, mkBar));
@@ -391,13 +433,19 @@ function draw(root, mint, first, signal) {
   io.observe(auditSec);
   signal.addEventListener("abort", () => io.disconnect());
 
+  // why it is, or isn't, on Trending: the public bar with this coin's own numbers
+  const barList = el("dl", { class: "facts" }), barHead = el("b");
+  const rulesSec = el("section", { class: "i-sec" }, el("div", { class: "i-row" }, el("h2", { class: "i-h", text: "Trending" }), barHead), barList,
+    el("p", { class: "i-note" }, "A coin's place is the square root of the last hour's volume, times its trades. Nothing else counts, and no one can pay. ", el("a", { href: "/rules#trending", text: "How it works" })));
   const aboutSec = el("section", { class: "i-sec i-about", hidden: true });
   const facts = el("dl", { class: "facts" });
   const claim = el("p", {}, "Is this your coin? ", el("a", { href: `/list?mint=${mint}`, text: "Add its profile free" }));
+  const credit = el("p"), ext = (href, text) => el("a", { href, target: "_blank", rel: "noopener", text });
+  let creditKey;
   if (site.swap.enabled) info.append(swapPanel({ mint, symbol: sym(), decimals: () => coin.decimals, signal }));
-  info.append(curveSec, statsSec, auditSec, aboutSec, el("section", { class: "i-sec" }, el("h2", { class: "i-h", text: "Details" }), facts),
+  info.append(curveSec, statsSec, auditSec, rulesSec, aboutSec, el("section", { class: "i-sec" }, el("h2", { class: "i-h", text: "Details" }), facts),
     el("footer", { class: "i-end" }, claim,
-      el("p", {}, `Candles from the on-chain trades ${site.name} has seen. Chart by `, el("a", { href: "https://www.tradingview.com/", target: "_blank", rel: "noopener", text: "TradingView Lightweight Charts" }), ".")));
+      credit));
 
   const setRatio = (r, a, b) => {
     const none = a == null || b == null || a + b <= 0;
@@ -441,12 +489,13 @@ function draw(root, mint, first, signal) {
       const span = WIN_SEC[win], got = watchedSec(), w = WIN_LABEL[win].toLowerCase();
       const done = got == null ? null : Math.max(0, Math.min(span, got));
       mkText.textContent = done == null ? "Not counted yet" : `Counting: ${age(done)} of ${w} watched`;
+      sMk.tot.textContent = "";
       mkBar.style.setProperty("--p", done == null ? "0%" : ((done / span) * 100).toFixed(1) + "%");
-      mkWait.title = `Makers, buyers and sellers are counted only over a window ${site.name} has watched without a gap. The ${w} count shows once it has watched a full ${w}.`;
+      mkWait.title = `Traders, buyers and sellers are counted only over a window ${site.name} has watched without a gap. The ${w} count shows once it has watched a full ${w}.`;
     } else {
       sMk.tot.textContent = count(st.makers);
-      sMk.a.textContent = count(st.buyers);
-      sMk.b.textContent = count(st.sellers);
+      sMk.a.textContent = dash(count(st.buyers));
+      sMk.b.textContent = dash(count(st.sellers));
       setRatio(sMk.ratio, st.buyers, st.sellers);
     }
   }
@@ -458,6 +507,9 @@ function draw(root, mint, first, signal) {
     holdNote.textContent = holdErr ? holdWhy(holdErr) : "";
     if (!holders) {
       for (const d of [t10, devH]) { d.replaceChildren(holdErr ? "–" : el("i", { class: "sk-bar sm" })); d.title = holdErr ? holdWhy(holdErr) : ""; }
+      // the holder list couldn't be read, but the coin's own summary may carry the two shares
+      if (holdErr && coin.top10Pct != null) { t10.replaceChildren(el("span", { class: "bar-pct" }, share(coin.top10Pct), el("i", { style: `--p:${Math.min(100, coin.top10Pct).toFixed(1)}%` }))); t10.title = "The 10 largest holders' share of the supply."; holdNote.hidden = true; }
+      if (holdErr && coin.devPct != null) { devH.textContent = share(coin.devPct); devH.title = "The creator's share of the supply."; }
       return;
     }
     const at = `Read from the chain ${age(serverNow() - holders.at)} ago.`;
@@ -573,6 +625,18 @@ function draw(root, mint, first, signal) {
           : el("li", { html: icon("check", 15) }, el("span", { text: fake.length ? "No other flags raised." : "No flags raised." }))]));
     }
 
+    if (source !== creditKey) {
+      creditKey = source;
+      credit.replaceChildren(...(source === "jupiter" ? ["Prices from ", ext("https://jup.ag", "Jupiter"), ", candles and trades from ", ext("https://www.geckoterminal.com", "GeckoTerminal"), `, while ${site.name}'s own indexer is off. `]
+        : [`Candles from the on-chain trades ${site.name} has seen. `]), "Chart by ", ext("https://www.tradingview.com/", "TradingView Lightweight Charts"), ".");
+    }
+    // the Trending bar, with this coin's numbers
+    const tx1 = coin.txns?.h1, liqSol = solUsd() && coin.liqUsd != null ? coin.liqUsd / 2 / solUsd() : null;
+    const need = (label, have, min, show) => el("div", { class: have != null && have < min ? "short" : null }, el("dt", { text: label }), el("dd", {}, have == null ? "–" : show(have), el("small", { text: "needs " + min })));
+    rulesSec.hidden = coin.priceUsd == null;
+    barHead.textContent = coin.listed ? "On it now" : "Not on it yet";
+    barList.replaceChildren(need("SOL in the pool", liqSol, BAR.liqSol, (v) => sol(v)), need("Trades, last hour", tx1 ? tx1.buys + tx1.sells : null, BAR.trades, count), need("Buys, last hour", tx1?.buys ?? null, BAR.buys, count));
+
     paintHolders();
     needMeta();
     paintAbout();
@@ -581,7 +645,7 @@ function draw(root, mint, first, signal) {
   setTab(tab);
   paint();
   every(5000, async () => {
-    try { ({ coin, profile, flags } = await api(`/api/coin/${mint}`)); } catch { return; } // keep the last good numbers
+    try { ({ coin, profile, flags, source } = await api(`/api/coin/${mint}`)); } catch { return; } // keep the last good numbers
     if (signal.aborted) return;
     paint();
   }, signal);

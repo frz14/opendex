@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>opendex · every pump.fun coin, listed free</title>
 <meta name="description" content="An open-source Solana screener. Every pump.fun and PumpSwap coin is listed the moment it trades. Creators sign their own profiles for free, and trending follows public rules proved in Lean.">
-<meta name="theme-color" content="#0c0c0e">
+<meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0e10" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/icon.png" type="image/png" sizes="64x64">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13,17 +14,23 @@
 <meta property="og:description" content="Every pump.fun coin, listed free. Open rules, proved in Lean.">
 <meta property="og:image" content="/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<script>try { var t = localStorage.getItem("opendex.theme"); if (t) document.documentElement.dataset.theme = t; if (localStorage.getItem("opendex.rail") === "off") document.documentElement.dataset.rail = "off"; } catch (e) {}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
-<script>try { if (localStorage.getItem("opendex.side") === "mini") document.documentElement.dataset.side = "mini"; } catch {}</script>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@300..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/shell.css">
+<link rel="stylesheet" href="/css/list.css">
+<link rel="stylesheet" href="/css/coin.css">
+<link rel="stylesheet" href="/css/pages.css">
 </head>
-<body class="app">
-<aside class="side" id="side"></aside>
-<div class="main">
-  <header class="top" id="top"></header>
-  <main id="app"></main>
-</div>
+<body>
+<header class="top" id="top"></header>
+<main id="stage">
+  <div id="list"></div>
+  <div id="detail"></div>
+  <div id="app"></div>
+</main>
+<nav class="tabbar" id="tabbar" aria-label="Main"></nav>
 <script type="module" src="/js/app.js"></script>
 </body>
 </html>

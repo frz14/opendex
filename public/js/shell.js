@@ -1,229 +1,196 @@
-// The app shell on every page: the sidebar (a drawer on small screens), the top bar and its search.
-import { site, $, $$, el, api, boot, icon, avatar, price, usd, pct, symbolOf, nameOf, isMint, short, count, age, watch, every } from "./common.js";
+// The shell on every page: the top bar (three places, a ··· menu, the search box, the wallet), the phone tab bar,
+// and the command box that Ctrl K or / opens: coins, places and actions in one list.
+import { site, $, $$, el, api, icon, avatar, price, usd, pct, symbolOf, nameOf, isMint, short, watch, theme, recent, popMenu, copyText } from "./common.js";
+import { me, onMe, leave, reconnect, connector } from "./wallet.js";
 
-// One link per place. The screener's own tabs (New, Graduating…) live on the screener, so here they all light "Screener".
-// "List your coin" is the top bar's button, so it isn't repeated here.
-const NAV = [
-  ["screener", "/app", "candles", "Screener"],
-  ["pulse", "/pulse", "cols", "Pulse"],
-  ["multichart", "/multichart", "grid", "Multichart"],
-  ["portfolio", "/portfolio", "wallet", "Portfolio"],
-];
-const SCREENER = new Set(["trending", "new", "graduating", "graduated", "gainers"]);
-const WATCH_SHOWN = 8;
-const wide = matchMedia("(min-width: 1024px)");
+const PLACES = [["markets", "/app", "list", "Markets"], ["pulse", "/pulse", "cols", "Pulse"], ["portfolio", "/portfolio", "wallet", "Portfolio"]];
+const LISTS = new Set(["trending", "new", "graduating", "graduated", "gainers", "watchlist", "coin"]);
+const GO = [["Trending", "/app", "flame"], ["New coins", "/new", "sprout"], ["Graduating", "/graduating", "gauge"], ["Graduated", "/graduated", "cap"], ["Gainers", "/gainers", "trend"],
+  ["Watchlist", "/watchlist", "star"], ["Pulse", "/pulse", "cols"], ["Multichart", "/multichart", "grid"], ["Portfolio", "/portfolio", "wallet"], ["List your coin", "/list", "plus"]];
+const forever = new AbortController().signal;
+const mac = /Mac|iPhone|iPad/.test(navigator.platform || "");
 let go = (url) => { location.href = url; };
 /** app.js routes inside the single page; other pages load the address. */
 export const setNavigator = (fn) => { go = fn; };
-const navigate = (url) => go(url);
 
 export function initShell(active) {
-  const side = $("#side"), top = $("#top");
-  side.replaceChildren(
-    el("div", { class: "side-head" },
-      el("a", { class: "mark", href: "/app", "aria-label": `${site.name} home`, html: site.logo }),
-      el("button", { class: "icon-btn", type: "button", id: "drawerClose", "aria-label": "Close menu", html: icon("x", 18), hidden: true })),
-    el("nav", { class: "side-nav", "aria-label": "Main" },
-      NAV.map(([key, href, ico, label]) => el("a", { href, "data-nav": key, title: label, html: icon(ico, 18) }, el("span", { text: label }))),
-      el("a", { class: "w-head", href: "/watchlist", "data-nav": "watchlist", title: "Watchlist", html: icon("star", 18) },
-        el("span", { text: "Watchlist" }), el("span", { class: "n", id: "watchN" })),
-      el("div", { class: "w-list", id: "watchList" })),
-    el("div", { class: "side-foot" },
-      el("nav", { class: "side-more", "aria-label": `About ${site.name}` }, site.links.map(([label, href, ico]) => {
-        const ext = href.startsWith("http");
-        return el("a", { href, "data-nav": href.slice(1), title: label, target: ext ? "_blank" : null, rel: ext ? "noopener" : null, html: icon(ico, 15) }, el("span", { text: label }));
-      })),
-      el("div", { class: "side-status" },
-        el("p", { class: "health", id: "health", "aria-live": "off" }),
-        el("button", { class: "icon-btn side-toggle", type: "button", id: "sideToggle" }))));
-
+  const top = $("#top"), bar = $("#tabbar");
+  const more = popMenu(el("button", { class: "icon-btn", type: "button", "aria-label": "More", title: "More", html: icon("more", 18) }), "More", moreItems, forever);
+  more.classList.add("top-more");
+  const open = el("button", { class: "cmd-open", type: "button", "aria-label": "Search coins, or jump to a page", html: icon("search", 16) },
+    el("span", { text: "Search coins, or jump to…" }), el("kbd", { "aria-hidden": "true", text: mac ? "⌘K" : "Ctrl K" }));
+  open.addEventListener("click", () => palette.open());
   top.replaceChildren(
-    el("button", { class: "icon-btn menu-btn", type: "button", id: "menuBtn", "aria-label": "Open menu", "aria-controls": "side", "aria-expanded": "false", html: icon("menu", 20) }),
     el("a", { class: "mark", href: "/app", "aria-label": `${site.name} home`, html: site.logo }),
-    el("div", { class: "search", role: "search" },
-      el("span", { class: "s-ico", html: icon("search", 16) }),
-      el("input", { id: "q", type: "search", placeholder: "Search mint, symbol or name", autocomplete: "off", spellcheck: "false", enterkeyhint: "search",
-        role: "combobox", "aria-label": "Search coins by mint, symbol or name", "aria-autocomplete": "list", "aria-controls": "results", "aria-expanded": "false" }),
-      el("kbd", { "aria-hidden": "true", text: "/" }),
-      el("button", { class: "s-close", type: "button", "aria-label": "Close search", html: icon("x", 18) }),
-      el("div", { class: "pop results", id: "results", role: "listbox", "aria-label": "Search results", hidden: true })),
-    el("div", { class: "top-acts" },
-      el("button", { class: "icon-btn search-btn", type: "button", "aria-label": "Search", html: icon("search", 20) }),
-      el("a", { class: "btn", href: "/list", html: `<span>List<span class="long"> your coin</span></span>` })));
-
+    el("nav", { class: "top-nav", "aria-label": "Main" }, PLACES.map(([key, href, , label]) => el("a", { href, "data-nav": key, text: label }))),
+    more, open, walletButton());
+  if (bar) bar.replaceChildren(
+    ...[["markets", "/app", "list", "Markets"], ["pulse", "/pulse", "cols", "Pulse"], ["watchlist", "/watchlist", "star", "Watchlist"], ["portfolio", "/portfolio", "wallet", "Portfolio"]]
+      .map(([key, href, ico, label]) => el("a", { href, "data-nav": key, html: icon(ico, 20) }, el("span", { text: label }))),
+    el("button", { type: "button", html: icon("more", 20), onclick: (e) => { e.stopPropagation(); more.toggle(); } }, el("span", { text: "More" })));
   setActive(active);
-  initSide(side);
-  initSearch(top);
-  watchCount();
-  health();
+  palette.init();
+  reconnect(forever);
 }
 
+/** key: a list name, "coin", "pulse", "multichart", "portfolio", or a page name. */
 export function setActive(key) {
-  if (SCREENER.has(key)) key = "screener";
-  for (const a of $$(".side a[data-nav]")) {
-    if (a.dataset.nav === key) a.setAttribute("aria-current", "page");
-    else a.removeAttribute("aria-current");
+  const tab = key === "watchlist" ? "watchlist" : LISTS.has(key) ? "markets" : key;
+  for (const a of $$("#tabbar a[data-nav]")) { if (a.dataset.nav === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+  for (const a of $$(".top-nav a")) { if (a.dataset.nav === (LISTS.has(key) ? "markets" : key)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+}
+
+function moreItems() {
+  const link = ([label, href, ico]) => {
+    const ext = href.startsWith("http");
+    return el("a", { role: "menuitem", tabindex: "-1", href, target: ext ? "_blank" : null, rel: ext ? "noopener" : null, "aria-current": !ext && href === location.pathname ? "page" : null },
+      el("span", { text: label }), el("span", { html: icon(ext ? "ext" : ico, 15) }));
+  };
+  const cur = theme.get();
+  const pick = (v, label) => el("button", { type: "button", role: "menuitemradio", tabindex: "-1", "aria-checked": String(cur === v), "data-stay": "", onclick: (e) => { theme.set(v); $$("[role=menuitemradio]", e.currentTarget.parentNode).forEach((b) => b.setAttribute("aria-checked", String(b === e.currentTarget))); } },
+    el("span", { text: label }), el("span", { html: icon("check", 15, 2) }));
+  return [link(["Multichart", "/multichart", "grid"]), link(["List your coin", "/list", "plus"]), el("hr"),
+    ...site.links.map(([label, href, ico]) => link([label === "Build" ? "Build your own" : label, href, ico])), el("hr"),
+    el("p", { class: "m-h", text: "Theme" }), pick("", "Same as my device"), pick("light", "Light"), pick("dark", "Dark")];
+}
+
+// ---------- the wallet: connect once, every page uses it. Connecting shares an address and nothing else ----------
+let askConnect = () => {};
+function walletButton() {
+  const note = el("p", { role: "status", hidden: true });
+  const say = (...kids) => { note.replaceChildren(...kids); note.hidden = !kids.length || !kids[0]; };
+  const { pick, choose } = connector(say);
+  const connect = el("button", { class: "btn ink sm", type: "button", text: "Connect", "aria-label": "Connect wallet", onclick: (e) => { e.stopPropagation(); choose(); } });
+  const addr = el("span");
+  const chip = popMenu(el("button", { class: "w-chip", type: "button", html: icon("wallet", 16) }, addr), "Wallet", () => [
+    el("button", { type: "button", role: "menuitem", tabindex: "-1", onclick: () => copyText(me.account.address) }, el("span", { text: "Copy address" }), el("span", { html: icon("copy", 15) })),
+    el("a", { role: "menuitem", tabindex: "-1", href: "/portfolio" }, el("span", { text: "Portfolio" }), el("span", { html: icon("wallet", 15) })),
+    el("hr"), el("button", { type: "button", role: "menuitem", tabindex: "-1", onclick: leave }, el("span", { text: "Disconnect" }), el("span", { html: icon("x", 15) }))], forever);
+  const wrap = el("div", { class: "wal" }, connect, chip, el("div", { class: "pop w-pop" }, pick, note));
+  const paint = () => {
+    connect.hidden = !!me.account;
+    chip.hidden = !me.account;
+    if (me.account) { addr.textContent = short(me.account.address, 4); say(); pick.hidden = true; }
+  };
+  onMe(paint, forever);
+  paint();
+  document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) { say(); pick.hidden = true; } });
+  askConnect = () => { if (!me.account) choose(); };
+  return wrap;
+}
+
+// ---------- the command box ----------
+const palette = (() => {
+  let box, input, list, items = [], sel = 0, seq = 0, timer, last = null, opener = null;
+  const row = (it, i) => el(it.href ? "a" : "button", { class: "cmd-i", id: "ci" + i, role: "option", "aria-selected": "false", href: it.href || null, type: it.href ? null : "button", tabindex: "-1" },
+    it.coin ? avatar(it.coin) : el("span", { class: "cmd-ic", html: icon(it.icon, 16) }),
+    el("span", { class: "cmd-t" }, el("b", { text: it.label }), it.sub ? el("small", { text: it.sub }) : null), ...(it.right || []));
+  const busy = () => [...document.querySelectorAll("dialog[open], .pop:not([hidden]):not(.w-pop)")].some((n) => n.getClientRects().length); // a menu or dialog already has the keys
+  const coinItem = (c) => {
+    const [ch, cls] = pct(c.change?.h24);
+    return { coin: c, label: c.symbol ? symbolOf(c) : short(c.mint), sub: nameOf(c) || "", href: "/t/" + c.mint,
+      right: c.priceUsd == null ? [] : [el("span", { class: "cmd-n", text: price(c.priceUsd) }), el("span", { class: "cmd-n " + cls, text: ch || "–" }), el("span", { class: "cmd-n cmd-mc", text: usd(c.mcapUsd) || "–" })] };
+  };
+  function fixed(q) {
+    const places = GO.map(([label, href, ico]) => ({ label, href, icon: ico }));
+    const acts = [
+      { label: theme.dark() ? "Switch to the light theme" : "Switch to the dark theme", icon: theme.dark() ? "sun" : "moon", run: () => theme.set(theme.dark() ? "light" : "dark") },
+      me.account ? { label: "Disconnect wallet", icon: "x", run: leave } : { label: "Connect wallet", icon: "wallet", run: () => setTimeout(askConnect) }, // after this click has passed: the page's click-away would close the chooser it opens
+      { label: "How the rules work", href: "/rules", icon: "scale" }, { label: "Build your own DEX", href: "/", icon: "code" }];
+    const mint = location.pathname.match(/^\/t\/([^/]+)$/)?.[1];
+    if (mint) acts.unshift({ label: "Copy this coin's address", icon: "copy", run: () => copyText(mint) },
+      { label: watch.has(mint) ? "Remove this coin from the watchlist" : "Add this coin to the watchlist", icon: "star", run: () => watch.toggle(mint) });
+    const hit = (it) => !q || it.label.toLowerCase().includes(q);
+    return [["Go to", places.filter(hit)], ["Actions", acts.filter(hit)]];
   }
-  markCoin();
-  closeDrawer();
-}
-const markCoin = () => { for (const a of $$(".w-list a")) { if (a.pathname === location.pathname) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); } };
-
-// ---------- sidebar: collapse on wide screens, a drawer on small ones ----------
-let closeDrawer = () => {};
-function initSide(side) {
-  const root = document.documentElement, toggle = $("#sideToggle"), menuBtn = $("#menuBtn"), closeBtn = $("#drawerClose");
-  const syncToggle = () => {
-    const mini = root.dataset.side === "mini";
-    toggle.innerHTML = icon(mini ? "expand" : "collapse", 18);
-    toggle.setAttribute("aria-label", mini ? "Expand sidebar" : "Collapse sidebar");
-    toggle.title = mini ? "Expand sidebar" : "Collapse sidebar";
-  };
-  toggle.addEventListener("click", () => {
-    const mini = root.dataset.side !== "mini";
-    if (mini) root.dataset.side = "mini"; else delete root.dataset.side;
-    try { localStorage.setItem("opendex.side", mini ? "mini" : ""); } catch { /* private mode */ }
-    syncToggle();
-    dispatchEvent(new Event("resize"));
-  });
-  syncToggle();
-
-  let scrim = null;
-  const others = () => [$(".main")].filter(Boolean);
-  const open = () => {
-    side.classList.add("open");
-    closeBtn.hidden = false;
-    menuBtn.setAttribute("aria-expanded", "true");
-    scrim = el("div", { class: "scrim", onclick: () => closeDrawer() });
-    document.body.append(scrim);
-    others().forEach((n) => (n.inert = true));
-    $(".side-nav a", side)?.focus();
-  };
-  closeDrawer = (restore) => {
-    if (!side.classList.contains("open")) return;
-    side.classList.remove("open");
-    closeBtn.hidden = true;
-    menuBtn.setAttribute("aria-expanded", "false");
-    scrim?.remove();
-    others().forEach((n) => (n.inert = false));
-    if (restore) menuBtn.focus();
-  };
-  menuBtn.addEventListener("click", open);
-  closeBtn.addEventListener("click", () => closeDrawer(true));
-  side.addEventListener("click", (e) => { if (e.target.closest(".side-nav a")) closeDrawer(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && side.classList.contains("open")) closeDrawer(true); });
-  wide.addEventListener("change", () => closeDrawer());
-}
-
-// The starred coins under Watchlist, live: avatar, symbol and 1h change, the first few in the order starred.
-function watchCount() {
-  const n = $("#watchN"), box = $("#watchList");
-  let coins = new Map();
-  const draw = () => {
-    const mints = watch.list();
-    n.textContent = mints.length ? String(mints.length) : "";
-    box.replaceChildren(...mints.slice(0, WATCH_SHOWN).map((m) => {
-      const c = coins.get(m) || { mint: m };
-      const [ch, cls] = pct(c.change?.h1);
-      return el("a", { href: "/t/" + m, title: (c.symbol ? symbolOf(c) : short(m)) + (ch ? " · " + ch + " in 1h" : "") },
-        avatar(c), el("span", { class: "w-sym", text: c.symbol ? symbolOf(c) : short(m, 3) }), el("span", { class: "w-ch " + (cls || ""), text: ch || "" }));
-    }), ...(mints.length > WATCH_SHOWN ? [el("a", { class: "w-more", href: "/watchlist", text: "All " + mints.length })] : []));
-    markCoin();
-  };
-  const load = async () => {
-    const mints = watch.list().slice(0, WATCH_SHOWN);
-    if (mints.length) coins = new Map((await api("/api/coins?mints=" + mints.join(","))).coins.map((c) => [c.mint, c]));
-    draw();
-  };
-  draw();
-  boot().then(() => {
-    const refresh = every(15000, load);
-    watch.on(() => { draw(); refresh(); });
-  });
-}
-
-async function health() {
-  const box = $("#health");
-  await boot();
-  every(30000, async () => {
-    try {
-      const h = await api("/api/health");
-      box.replaceChildren(...(h.connected
-        ? [el("b", { text: count(h.tradesPerMin) }), " trades/min", el("br"), count(h.coinsTracked) + " coins · " + (h.lagSec == null ? "" : age(h.lagSec) + " behind")]
-        : [h.resting === "limit" ? "Paused until midnight UTC" : h.resting ? "Waking the indexer" : h.error ? "Live data is off" : "Indexer reconnecting"]));
-      box.title = h.connected ? "From /api/health: trades the indexer read in the last minute, coins it tracks, and how far behind the chain it is." : "";
-    } catch { box.textContent = ""; }
-  });
-}
-
-// ---------- search: "/" focuses it, arrows move, Enter opens ----------
-function initSearch(top) {
-  const input = $("#q", top), box = $("#results", top), wrap = $(".search", top);
-  let timer, seq = 0, sel = -1;
-  const rows = () => $$(".r", box);
-  const hide = () => { clearTimeout(timer); seq++; box.hidden = true; box.replaceChildren(); sel = -1; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
-  const show = (...kids) => { box.replaceChildren(...kids); box.hidden = false; input.setAttribute("aria-expanded", "true"); };
-  const mark = (i) => {
-    rows().forEach((a, j) => a.setAttribute("aria-selected", String(j === i)));
+  function draw(groups, failed) {
+    items = groups.flatMap(([, g]) => g);
+    let i = 0;
+    list.replaceChildren(...(failed ? [el("p", { class: "cmd-none", role: "status", text: failed })] : []),
+      ...groups.filter(([, g]) => g.length).flatMap(([name, g]) => [el("p", { class: "cmd-h", role: "presentation", text: name }), ...g.map((it) => row(it, i++))]));
+    if (!items.length && !failed) list.replaceChildren(el("p", { class: "cmd-none", text: `Nothing matches “${input.value.trim()}”. Try a coin's name, its symbol or its address.` }));
+    mark(0);
+  }
+  function mark(i) {
     sel = i;
-    const a = rows()[i];
-    if (a) { input.setAttribute("aria-activedescendant", a.id); a.scrollIntoView({ block: "nearest" }); }
-  };
-  const close = () => { hide(); top.classList.remove("searching"); };
-
-  async function run() {
-    const q = input.value.trim(), my = ++seq;
-    if (!q) return hide();
-    try {
-      const { coins } = await api("/api/search?q=" + encodeURIComponent(q));
-      if (my !== seq) return;
-      const list = coins.map((c, i) => {
-        const [ch, cls] = pct(c.change?.h24);
-        return el("a", { class: "r", id: "sr" + i, href: "/t/" + c.mint, role: "option", "aria-selected": "false" },
-          avatar(c),
-          el("span", { class: "t" }, el("b", { text: symbolOf(c) }), el("small", { text: nameOf(c) || short(c.mint) })),
-          el("span", { class: "v" }, price(c.priceUsd), el("small", { class: cls, text: ch || "–" })),
-          el("span", { class: "v c-liq" }, usd(c.liqUsd) || "–", el("small", { text: "Liq" })),
-          el("span", { class: "v c-mcap" }, usd(c.mcapUsd) || "–", el("small", { text: "Mcap" })));
-      });
-      if (!list.length && isMint(q)) list.push(el("a", { class: "r", id: "sr0", href: "/t/" + q, role: "option", "aria-selected": "false" },
-        el("span", { class: "av fb", text: "?" }), el("span", { class: "t" }, el("b", { text: "Open " + short(q) }), el("small", { text: "Not seen trading yet" }))));
-      show(...(list.length ? list : [el("p", { text: `No coin matches “${q}”. Try a mint address, a symbol or a name.` })]));
-      if (list.length) mark(0);
-    } catch (e) {
-      if (my === seq) show(el("p", { text: e.status === 429 ? "Too many searches. Wait a moment." : e.message }));
-    }
+    $$(".cmd-i", list).forEach((n, j) => n.setAttribute("aria-selected", String(j === i)));
+    const n = $("#ci" + i, list);
+    if (n) { input.setAttribute("aria-activedescendant", n.id); n.scrollIntoView({ block: "nearest" }); }
   }
-  const open = (href) => { close(); input.value = ""; input.blur(); navigate(href); };
-  input.addEventListener("input", () => { sel = -1; clearTimeout(timer); timer = setTimeout(run, 150); });
-  input.addEventListener("focus", () => { if (input.value.trim() && box.hidden) run(); });
-  input.addEventListener("keydown", (e) => {
-    const n = rows().length;
-    if (e.key === "ArrowDown" && n) { e.preventDefault(); mark((sel + 1) % n); }
-    else if (e.key === "ArrowUp" && n) { e.preventDefault(); mark((sel - 1 + n) % n); }
-    else if (e.key === "Enter") {
-      e.preventDefault();
-      const q = input.value.trim();
-      if (sel >= 0 && rows()[sel]) open(new URL(rows()[sel].href).pathname);
-      else if (isMint(q)) open("/t/" + q);
-      else run();
-    } else if (e.key === "Escape") { close(); input.blur(); }
-  });
-  box.addEventListener("click", (e) => {
-    const a = e.target.closest("a.r");
-    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
-    e.preventDefault();
-    open(new URL(a.href).pathname);
-  });
-  document.addEventListener("click", (e) => { if (!e.target.closest(".search") && !e.target.closest(".search-btn")) hide(); });
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
-    const a = document.activeElement;
-    if (/INPUT|TEXTAREA|SELECT/.test(a?.tagName) || a?.isContentEditable) return;
-    e.preventDefault();
-    if (getComputedStyle(wrap).display === "none") top.classList.add("searching");
+  async function run() {
+    const raw = input.value.trim(), q = raw.toLowerCase(), my = ++seq;
+    if (!raw) return draw([["Opened lately", recent.list().map(coinItem)], ...fixed("")]);
+    draw([["Coins", last?.q === q ? last.items : []], ...fixed(q)]);
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      let found = [], failed = null;
+      try { found = (await api("/api/search?q=" + encodeURIComponent(raw))).coins.slice(0, 8).map(coinItem); }
+      catch (e) { failed = e.status === 429 ? "Too many searches. Wait a moment." : `Couldn't search coins. ${e.message}`; }
+      if (my !== seq) return;
+      if (!found.length && isMint(raw)) found = [{ label: "Open " + short(raw), sub: "Not seen trading yet", href: "/t/" + raw, icon: "search" }];
+      if (!failed) last = { q, items: found };
+      draw([["Coins", found], ...fixed(q)], failed);
+    }, 250); // one search per pause in typing: the free data source allows few
+  }
+  function pick(it) {
+    if (!it) return;
+    close();
+    if (it.href) go(it.href); else it.run();
+  }
+  function open() {
+    if (!box.hidden) return;
+    opener = document.activeElement;
+    box.hidden = false;
+    document.documentElement.classList.add("cmd-on");
+    input.value = "";
+    run();
     input.focus();
-  });
-  $(".search-btn", top).addEventListener("click", () => { top.classList.add("searching"); input.focus(); });
-  $(".s-close", top).addEventListener("click", () => { input.value = ""; close(); });
-}
+  }
+  function close() {
+    if (box.hidden) return;
+    seq++;
+    clearTimeout(timer);
+    box.hidden = true;
+    document.documentElement.classList.remove("cmd-on");
+    if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true }); // back to where the keys were
+    opener = null;
+  }
+  function init() {
+    input = el("input", { type: "text", placeholder: "Search coins, or jump to a page", autocomplete: "off", spellcheck: "false", autocapitalize: "off", enterkeyhint: "go",
+      role: "combobox", "aria-label": "Search coins, pages and actions", "aria-autocomplete": "list", "aria-controls": "cmdList", "aria-expanded": "true" });
+    list = el("div", { class: "cmd-list", id: "cmdList", role: "listbox", "aria-label": "Results" });
+    box = el("div", { class: "cmd", role: "dialog", "aria-modal": "true", "aria-label": "Search and commands", hidden: true },
+      el("div", { class: "cmd-box" },
+        el("div", { class: "cmd-in", html: icon("search", 18) }, input, el("button", { class: "cmd-x", type: "button", "aria-label": "Close", onclick: close }, el("kbd", { text: "Esc" }))),
+        list,
+        el("footer", { class: "cmd-foot", "aria-hidden": "true" }, el("span", {}, el("kbd", { text: "↑" }), el("kbd", { text: "↓" }), "move"), el("span", {}, el("kbd", { html: icon("enter", 11, 2) }), "open"),
+          el("span", { class: "cmd-keys" }, el("kbd", { text: "J" }), el("kbd", { text: "K" }), "walk a list"), el("span", { class: "cmd-keys" }, el("kbd", { text: "[" }), "fold the list away"))));
+    document.body.append(box);
+    input.addEventListener("input", run);
+    // on the box, not the input: a click on its footer must not leave Esc and Tab to the page behind
+    box.addEventListener("keydown", (e) => {
+      const n = items.length;
+      if (e.key === "ArrowDown" && n) { e.preventDefault(); mark((sel + 1) % n); }
+      else if (e.key === "ArrowUp" && n) { e.preventDefault(); mark((sel - 1 + n) % n); }
+      else if (e.key === "Enter") { e.preventDefault(); const raw = input.value.trim(); pick(items[sel] || (isMint(raw) ? { href: "/t/" + raw } : null)); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === "Tab") e.preventDefault(); // focus stays in the box while it is open
+    });
+    list.addEventListener("click", (e) => {
+      const n = e.target.closest(".cmd-i");
+      if (!n || e.ctrlKey || e.metaKey || e.shiftKey) return; // a new tab is the browser's job
+      e.preventDefault();
+      pick(items[Number(n.id.slice(2))]);
+    });
+    list.addEventListener("pointermove", (e) => { const n = e.target.closest(".cmd-i"); if (n && n.getAttribute("aria-selected") !== "true") mark(Number(n.id.slice(2))); });
+    box.addEventListener("pointerdown", (e) => { if (e.target === box) close(); else if (e.target !== input) { e.preventDefault(); input.focus(); } }); // focus never leaves the input; rows still get their click
+    document.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase(), typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+      const ask = (k === "k" && (e.ctrlKey || e.metaKey) && !e.altKey) || (k === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !typing && !busy());
+      if (!ask || (box.hidden && document.querySelector("dialog[open]"))) return; // a modal dialog would sit on top of it
+      e.preventDefault();
+      box.hidden ? open() : close();
+    });
+  }
+  return { init, open };
+})();

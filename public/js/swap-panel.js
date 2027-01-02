@@ -8,7 +8,7 @@ import site from "../opendex.config.js";
 const QUOTE_MS = 10_000, OLD_MS = 25_000; // a quote older than this is not signed
 // One swap at a time across every coin page. Its result goes to whichever swap box is on screen, or to the next one opened.
 let open = false, tell = null, untold = null;
-if (typeof window !== "undefined") addEventListener("beforeunload", (e) => { if (open) e.preventDefault(); }); // a reload would lose the result
+if (typeof window !== "undefined") addEventListener("beforeunload", (e) => { if (open || untold) e.preventDefault(); }); // a reload would lose the result, also one still waiting to be told
 const said = (e) => (e instanceof SwapError ? e.message : e?.code === 4001 || /reject|cancel|denied|declin/i.test(e?.message || "") ? "You cancelled in your wallet. Nothing was swapped." : e?.message || "Something went wrong. Nothing was swapped.");
 const tx = (sig) => el("a", { class: "lnk", href: "https://solscan.io/tx/" + sig, target: "_blank", rel: "noopener", text: "View transaction" });
 
@@ -31,12 +31,13 @@ export function swapPanel({ mint, symbol, decimals, signal }) {
   const unit = el("span", { class: "sw-unit" }), chips = el("div", { class: "sw-chips" });
   const get = el("dd"), rows = el("dl", { class: "facts sw-facts", hidden: true });
   const go = el("button", { class: "btn sw-go", type: "button" });
+  const hold = el("p", { class: "sw-hold", hidden: true }); // what this wallet has of the coin
   const note = el("p", { class: "i-note", role: "status", hidden: true });
   const say = (...kids) => { note.replaceChildren(...kids); note.hidden = !kids.length || !kids[0]; };
   const { pick, choose } = connector(say);
   const box = el("section", { class: "i-sec i-swap", id: "swap", "aria-label": "Swap" },
     el("div", { class: "i-row" }, seg, walletBtn),
-    el("div", { class: "sw-in" }, input, unit), chips, rows, go, pick, note,
+    el("div", { class: "sw-in" }, input, unit), chips, rows, go, pick, note, hold,
     el("p", { class: "sw-by" }, "Signed in your wallet. ", el("a", { href: "https://jup.ag", target: "_blank", rel: "noopener", text: "Powered by Jupiter" })));
 
   function paint() {
@@ -48,6 +49,9 @@ export function swapPanel({ mint, symbol, decimals, signal }) {
     walletBtn.hidden = !me.account;
     if (me.account) walletBtn.textContent = short(me.account.address, 4);
     walletBtn.disabled = busy;
+    const mine = me.account && held && dec() != null ? held[mint]?.units ?? 0n : null;
+    hold.hidden = !(mine > 0n);
+    if (mine > 0n) hold.replaceChildren("You hold ", el("b", { text: amount(Number(fromUnits(mine, dec()))) }), " ", symbol);
 
     rows.hidden = !order;
     const loss = order ? -Number(order.priceImpact || 0) : 0; // percent of value given up between what goes in and what comes out
@@ -94,12 +98,18 @@ export function swapPanel({ mint, symbol, decimals, signal }) {
     }
     paint();
   }
-  async function load() {
+  let reading = null, again = false;
+  /** Reads the wallet. One read at a time: walking from coin to coin must not use up Jupiter's small free limit. fresh = what is on its way may already be out of date. */
+  async function load(fresh) {
     const who = me.account?.address;
     if (!who) return paint();
+    if (reading === who) { again ||= !!fresh; return; }
+    reading = who;
     let h;
-    try { h = await balances(who, signal); } catch { return; /* asked again with the next quote */ }
-    if (signal.aborted || who !== me.account?.address) return;
+    try { h = await balances(who, signal); } catch { h = null; /* asked again with the next quote */ }
+    reading = null;
+    if (again) { again = false; return load(); }
+    if (!h || signal.aborted || who !== me.account?.address) return;
     held = h;
     // it may bring the coin's real decimals: the number in the box then means another amount than the one quoted
     if (!busy && units() != null && order?.inAmount !== String(units())) changed(); else paint();
@@ -155,8 +165,10 @@ export function swapPanel({ mint, symbol, decimals, signal }) {
   drawChips();
   load();
   every(QUOTE_MS, quote, signal);
-  tell = say;
-  signal.addEventListener("abort", () => { if (tell === say) tell = null; });
-  if (untold) { say(...untold); untold = null; }
+  // a swap that finished while another coin was open is told here, and changed this wallet: read it again
+  const told = (...kids) => { say(...kids); held = null; load(true); };
+  tell = told;
+  signal.addEventListener("abort", () => { if (tell === told) tell = null; });
+  if (untold) { const kids = untold; untold = null; told(...kids); }
   return box;
 }

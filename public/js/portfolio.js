@@ -26,17 +26,16 @@ export async function mount(root, { signal }) {
   const note = el("p", { class: "one-line", role: "status", hidden: true });
   const say = (...kids) => { note.replaceChildren(...kids); note.hidden = !kids.length || !kids[0]; };
   const { pick, choose } = connector(say);
-  const head = el("div", { class: "pf-head" }), body = el("div");
-  const page = el("section", { class: "pf" }, el("h1", { text: "Portfolio" }), head, pick, note, body);
-  root.append(page);
+  const head = el("div", { class: "pf-head" }), body = el("div"), top = el("div", { class: "pf-top" }, head, pick, note);
+  root.append(el("section", { class: "pf" }, el("h1", { text: "Portfolio" }), top, body));
   if (sample) return say("The portfolio is off while this page shows sample data.");
 
   let shown = null; // the address on screen
   const pasted = () => { const w = new URLSearchParams(location.search).get("wallet"); return w && isMint(w) ? w : null; };
   const who = () => pasted() || me.account?.address || null;
 
-  const input = el("input", { class: "input", placeholder: "Any wallet address", autocomplete: "off", spellcheck: "false", "aria-label": "Look up any wallet address" });
-  const look = el("form", { class: "pf-look" }, input, el("button", { class: "btn ghost", type: "submit", text: "Look up" }));
+  const input = el("input", { class: "input", id: "pfLook", placeholder: "Paste an address", autocomplete: "off", spellcheck: "false", "aria-label": "Look up any wallet address" });
+  const look = el("form", { class: "pf-look" }, el("label", { class: "lbl", for: "pfLook", text: "Look up any wallet" }), input, el("button", { class: "btn ghost", type: "submit", text: "Look up" }));
   look.addEventListener("submit", (e) => {
     e.preventDefault();
     const w = input.value.trim();
@@ -44,15 +43,18 @@ export async function mount(root, { signal }) {
     history.replaceState(null, "", "/portfolio?wallet=" + w);
     refresh();
   });
+  top.append(look);
   const back = () => { history.replaceState(null, "", "/portfolio"); input.value = ""; refresh(); };
 
   function drawHead(total) {
     const w = who();
     head.replaceChildren(...(w ? [
-      el("div", { class: "pf-sum" }, el("b", { text: total == null ? "–" : usd(total) || "$0" }),
-        el("p", {}, pasted() ? "Wallet " : "Your wallet ", el("a", { class: "addr", href: "https://solscan.io/account/" + w, target: "_blank", rel: "noopener", title: w, text: short(w, 4) }), " · ",
-          el("button", { class: "pf-link", type: "button", text: pasted() ? "Close" : "Disconnect", onclick: pasted() ? back : leave }))), look]
-      : [el("div", { class: "pf-sum" }, el("p", { text: "See what you hold and what it's worth. Connecting shares your address and nothing else." }), el("button", { class: "btn", type: "button", text: "Connect wallet", onclick: choose })), look]));
+      el("span", { class: "lbl", text: "Total value" }),
+      el("b", { class: "pf-total", title: total == null ? "Not known yet" : "SOL and every coin with a price here, at the last traded price. Likely fakes are left out.", text: total == null ? "–" : usd(total) || "$0" }),
+      el("p", { class: "pf-who" }, pasted() ? "Wallet " : "Your wallet ", el("a", { class: "addr", href: "https://solscan.io/account/" + w, target: "_blank", rel: "noopener", title: w, text: short(w, 4) }),
+        el("button", { class: "pf-link", type: "button", text: pasted() ? "Close" : "Disconnect", onclick: pasted() ? back : leave }))]
+      : [el("p", { class: "pf-intro", text: "See what you hold and what it's worth at the last traded price. Connecting shares your address and nothing else." }),
+        el("button", { class: "btn", type: "button", text: "Connect wallet", onclick: choose })]));
   }
 
   function draw(r, others, unread) {
@@ -63,12 +65,13 @@ export async function mount(root, { signal }) {
       ...r.rows.map((x) => {
         const [t, cls] = pct(x.coin.change?.h24 ?? x.coin.change?.h1);
         return row(avatar(x.coin), el("a", { class: "rl", href: "/t/" + x.coin.mint, text: symbolOf(x.coin) }),
-          x.fake ? el("span", { class: "sus-ic", title: "Likely fake. Not counted in the total.", html: icon("alert", 13) }) : el("span", { class: "nm", text: nameOf(x.coin) }),
+          x.fake ? el("span", { class: "pf-fake", title: "Likely fake. Not counted in the total." }, el("span", { class: "sus-ic", html: icon("alert", 13) }), "Likely fake, not counted") : el("span", { class: "nm", text: nameOf(x.coin) }),
           [cell("", amount(x.amount)), cell("c-hide", price(x.coin.priceUsd)), cell("c-hide " + cls, t || "–"), cell("", el("b", { text: usd(x.value) }))], x.fake ? "sus" : null);
       })];
     body.replaceChildren(el("table", { class: "dt pf-t" }, el("caption", { class: "sr", text: "Coins in this wallet" }),
-      el("thead", {}, el("tr", {}, [["Coin", "l"], ["Amount", ""], ["Price", "c-hide"], ["Change", "c-hide"], ["Value", ""]].map(([t, c]) => el("th", { scope: "col", class: c, text: t })))), el("tbody", {}, rows)),
-      el("p", { class: "i-note" }, "Values use the last traded price. Selling a lot of a small coin gets less. ",
+      el("thead", {}, el("tr", {}, [["Coin", "l"], ["Amount", ""], ["Price", "c-hide"], ["Change", "c-hide", "Price change over the last 24 hours, or the last hour for a coin newer than that"], ["Value", "", "Amount times the last traded price"]]
+        .map(([t, c, title]) => el("th", { scope: "col", class: c, title, text: t })))), el("tbody", {}, rows)),
+      el("p", { class: "pf-note" }, "Values use the last traded price. Selling a lot of a small coin gets less. ",
         others ? `${others.toLocaleString("en-US")} other token${others > 1 ? "s" : ""} in this wallet ${others > 1 ? "have" : "has"} no price here.` : "", unread ? ` ${unread.toLocaleString("en-US")} more were not checked, so the total may be low.` : ""));
   }
 

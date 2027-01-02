@@ -16,13 +16,19 @@ http://localhost:8787/app?mock=1 is the whole app with simulated prices. Swappin
 
 | Change | Where |
 |---|---|
-| Name, logo, sidebar links, swap fee | `public/opendex.config.js` |
-| Colours, font, radius | the variables at the top of `public/style.css` |
+| Name, logo, menu links, swap fee | `public/opendex.config.js` |
+| Colours for light and dark, font, radius | the variables at the top of `public/css/base.css` (`DESIGN.md` explains the system) |
 | Page titles and link previews | the `<head>` of `public/index.html`, `list.html`, `rules.html` |
 | Icons and share image | `public/icon.svg`, `icon.png`, `apple-touch-icon.png`, `og.png` |
 | Front page | edit `public/landing.html`, or delete it and the app opens at `/` |
 
 The opendex name and logo are the flagship's. Please give your site its own.
+
+## Without an RPC key
+
+Skip step 3 and the site still shows real coins: lists, search, coin pages, charts and trades come from Jupiter and GeckoTerminal, free and without a key, ranked by the same rules. Graduating, holders and top traders need your own indexer, and a few figures are blank. [API.md](API.md) says which.
+
+Their free limits are small. Measured on 1 January 2027, Jupiter allowed 5 calls in 10 seconds and GeckoTerminal refused a 6th in 23 seconds, per IP address. Answers are shared between visitors, so lists hold up, but charts and trades for many different coins at once will lag or ask the visitor to try again. This is a way to start, not a replacement for step 3. `node scripts/keyless-check.mjs` shows what the two sources answer right now.
 
 ## 3. Turn on live data
 
@@ -55,7 +61,7 @@ npx wrangler deploy
 npx wrangler secret put SOLANA_RPC_URL
 ```
 
-Cloudflare's free plan runs the site, but the live stream writes far more rows than its daily limit, so live data needs the paid plan. To use a domain that is on your Cloudflare account, run `npx wrangler deploy --domain my-dex.com`. To stop the stream, run `npx wrangler secret delete SOLANA_RPC_URL`: the site stays up and the lists empty as their trades age out.
+Cloudflare's free plan runs the site, but the live stream writes far more rows than its daily limit, so live data needs the paid plan. To use a domain that is on your Cloudflare account, run `npx wrangler deploy --domain my-dex.com`. To stop the stream, run `npx wrangler secret delete SOLANA_RPC_URL`: the site stays up and goes back to the keyless sources.
 
 ## Swaps and your fee
 

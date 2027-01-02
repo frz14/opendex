@@ -20,3 +20,6 @@
 - **2026-12-26 Portfolio:** reads a wallet's balances and never asks for a signature. Likely fakes are shown but left out of the total.
 - **2026-12-26 Stream guards:** the paid stream sleeps after 5 minutes with no visitors and stops at a daily data limit. Made because the stream is what costs money. Both are settings in `wrangler.jsonc`.
 - **2027-01-01 Swap on:** the owner turned the swap on at opendex.bid. No fee of ours; Jupiter charges its own.
+- **2027-01-01 Redesign ("the open list"):** the owner asked for a full front-end redesign: unique, professional, new, seamless, very minimal. Direction chosen by the build, for his approval on the preview: no sidebar, a coin opens beside the list, score lines that show why a coin ranks, one command box, light and dark, Host Grotesk. Written down in `DESIGN.md`. This replaces the 2026-12-07 decision to copy DexScreener's layout.
+- **2027-01-01 Keyless data:** while the indexer has no stream, lists and coin pages answer from Jupiter's free token API and charts from GeckoTerminal, ranked by the same rules and labelled as such. Built because the site was empty with the Helius key out of credits. The indexer's own data still wins whenever its stream is live.
+- **2027-01-02 Redesign approved and live:** the owner said "Put it live". opendex.bid runs the new design and the keyless data.

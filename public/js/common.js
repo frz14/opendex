@@ -70,6 +70,8 @@ export async function api(path, init) {
   }
   const body = (r.headers.get("content-type") || "").includes("json") ? await r.json().catch(() => null) : null;
   if (!r.ok) throw new ApiError(r.status, body?.error || `${site.name} answered ${r.status}. Try again in a moment.`);
+  // while the indexer is off, candles and trades come from GeckoTerminal, which only answers the visitor's own browser
+  if (body?.via === "geckoterminal") return (await import("./gecko.js")).viaGecko(path, body);
   return body;
 }
 
@@ -81,8 +83,7 @@ function showSampleBar() {
     el("b", { text: "Sample data. " }),
     forced ? "Real coin names with simulated prices and trades, because the address has ?mock=1. " : "The live indexer isn't answering on this machine, so these are real coin names with simulated prices and trades. ",
     forced ? el("a", { href: live.pathname + live.search, text: "Use live data", onclick: (e) => { e.preventDefault(); location.assign(location.pathname); } }) : null);
-  const main = $(".main");
-  main ? main.prepend(bar) : document.body.prepend(bar);
+  document.body.prepend(bar);
 }
 
 /** Run fn now and every ms after it finishes, until signal aborts; pauses while the tab is hidden. */
@@ -234,6 +235,13 @@ const P = {
   pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
   swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  list: '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
+  enter: '<path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/>',
+  panel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
 };
 export const icon = (name, size = 16, stroke = 1.5) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
@@ -306,6 +314,53 @@ export function copyBtn(text, label, cls = "icon-btn", size = 14, kids = [], ico
     b.t = setTimeout(() => { svg().outerHTML = icon(ico, size); b.classList.remove("ok", "bad"); b.title = label; }, 1500);
   });
   return b;
+}
+
+// ---------- light or dark: the system decides until someone picks ----------
+const TKEY = "opendex.theme";
+export const theme = {
+  /** "light", "dark", or "" for the system's setting */
+  get() { try { return localStorage.getItem(TKEY) || ""; } catch { return ""; } },
+  set(v) {
+    try { if (v) localStorage.setItem(TKEY, v); else localStorage.removeItem(TKEY); } catch { /* private mode */ }
+    if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme;
+    dispatchEvent(new Event("opendex:theme"));
+  },
+  dark: () => (document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark",
+};
+
+// ---------- the coins opened last, for the command box ----------
+const RKEY = "opendex.recent";
+export const recent = {
+  list() { try { const a = JSON.parse(localStorage.getItem(RKEY) || "[]"); return Array.isArray(a) ? a.filter((c) => c && isMint(c.mint)).slice(0, 8) : []; } catch { return []; } },
+  add(c) {
+    const a = [{ mint: c.mint, symbol: c.symbol, name: c.name, image: c.image }, ...recent.list().filter((x) => x.mint !== c.mint)].slice(0, 8);
+    try { localStorage.setItem(RKEY, JSON.stringify(a)); } catch { /* private mode */ }
+  },
+};
+
+// ---------- a button that opens a menu: arrows move, Esc closes, a pick or a click outside closes ----------
+/** items: nodes with role menuitem / menuitemradio, or a function returning them (built each time it opens). A node with data-stay keeps the menu open. */
+export function popMenu(btn, label, items, signal) {
+  const menu = el("div", { class: "pop menu", role: "menu", "aria-label": label, hidden: true });
+  const wrap = el("div", { class: "dd" }, btn, menu);
+  btn.setAttribute("aria-haspopup", "menu");
+  btn.setAttribute("aria-expanded", "false");
+  const nodes = () => $$("[role^=menuitem]", menu);
+  const open = () => { menu.replaceChildren(...(typeof items === "function" ? items() : items)); menu.hidden = false; btn.setAttribute("aria-expanded", "true"); nodes()[0]?.focus(); };
+  const close = (focus) => { if (menu.hidden) return; menu.hidden = true; btn.setAttribute("aria-expanded", "false"); if (focus) btn.focus(); };
+  btn.addEventListener("click", () => (menu.hidden ? open() : close()));
+  btn.addEventListener("keydown", (e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(); } });
+  menu.addEventListener("keydown", (e) => {
+    const list = nodes(), i = list.indexOf(document.activeElement), n = list.length;
+    const to = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+    if (to != null) { e.preventDefault(); list[to].focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); }
+    else if (e.key === "Tab") close();
+  });
+  menu.addEventListener("click", (e) => { const it = e.target.closest("[role^=menuitem]"); if (it && !it.hasAttribute("data-stay")) close(it.tagName !== "A"); });
+  document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) close(); }, { signal });
+  return Object.assign(wrap, { open, close, toggle: () => (menu.hidden ? open() : close()) });
 }
 
 // ---------- a menu button for one choice: arrows move, Enter picks, Esc closes ----------

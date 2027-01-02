@@ -16,7 +16,7 @@ cd my-dex && npm install
 npm run dev
 ```
 
-Open http://localhost:8787/app?mock=1 to see it with sample data. No key and no account needed. [docs/BUILD.md](docs/BUILD.md) takes it from there to live data, your own name and your own domain.
+Open http://localhost:8787/app. You get real coins straight away, with no key and no account: until you add an RPC key, prices come from Jupiter's and GeckoTerminal's free public data, ranked by the same rules. Add `?mock=1` for offline sample data. [docs/BUILD.md](docs/BUILD.md) takes it from there to your own indexer, your own name and your own domain.
 
 ## The parts
 
@@ -31,7 +31,8 @@ Open http://localhost:8787/app?mock=1 to see it with sample data. No key and no 
 | **Swap** | [`public/js/swap.js`](public/js/swap.js) | Quote, sign, send. No server, no key, no dependency |
 | **Embed** | [`public/js/embed.js`](public/js/embed.js) | A coin's live chart on any site, in one line of HTML |
 | **Portfolio** | [`public/js/portfolio.js`](public/js/portfolio.js) | What a wallet holds and what it's worth. Reads only |
-| **App** | [`public/`](public/) | The whole site in plain HTML, CSS and JS. No build step |
+| **Keyless data** | [`src/keyless.js`](src/keyless.js) | The same API from free public sources while the indexer has no stream |
+| **App** | [`public/`](public/) | The whole site in plain HTML, CSS and JS, light and dark. A coin opens beside the list. No build step |
 | **Config** | [`public/opendex.config.js`](public/opendex.config.js) | Name, logo, links and your swap fee |
 
 ```js
@@ -67,6 +68,7 @@ One Cloudflare Worker with one Durable Object runs all of it. There is no databa
 - It has no pools or order book of its own. Swaps go through [Jupiter](https://jup.ag), which charges its own fee; opendex adds none unless you set one.
 - It covers pump.fun and PumpSwap pools quoted in SOL. [Adding a venue](docs/BUILD.md#add-a-venue) is the contribution we'd like most.
 - It has no history from before your indexer started. Candles are kept for 3 days.
+- Without an RPC key it leans on two free public APIs with small limits, and the Graduating list, holders and top traders stay empty.
 - Makers, top traders and recent trades live in memory, so a restart clears them.
 - By default the indexer sleeps when nobody is using the site, to save on RPC costs. Trades made while it sleeps are not recorded. [You can turn that off](docs/BUILD.md).
 - It has not had an outside security audit.

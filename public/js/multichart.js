@@ -28,14 +28,18 @@ export async function mount(root, { signal }) {
   };
   const input = el("input", { class: "input", type: "search", placeholder: "Add a coin", autocomplete: "off", spellcheck: "false", role: "combobox",
     "aria-label": "Add a coin by mint, symbol or name", "aria-autocomplete": "list", "aria-controls": "mcResults", "aria-expanded": "false" });
-  const results = el("div", { class: "pop results", id: "mcResults", role: "listbox", "aria-label": "Coins to add", hidden: true });
+  const results = el("div", { class: "pop mc-res", id: "mcResults", role: "listbox", "aria-label": "Coins to add", hidden: true });
   const grid = el("div", { class: "mc-grid" });
   const none = el("p", { class: "mc-none", hidden: true });
+  const howMany = seg("Charts", [[2, "2"], [4, "4"], [6, "6"]], n, (v) => { n = +v; keep(); layout(); });
+  const showN = () => $$("button", howMany).forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v === n))); // the count can change without a click: a coin added, or the first load
+  const opt = (label, g) => el("div", { class: "mc-opt" }, el("span", { class: "lbl", "aria-hidden": "true", text: label }), g); // the group carries the same words for screen readers
   root.append(el("section", { class: "mc" },
     el("div", { class: "mc-bar" }, el("h1", { text: "Multichart" }),
-      seg("Charts", [[2, "2"], [4, "4"], [6, "6"]], n, (v) => { n = +v; keep(); layout(); }),
-      seg("Candle size", RES.map((r) => [r, r]), res, (v) => { res = v; keep(); cells.forEach((c) => c.chart?.setRes(res)); }),
-      el("div", { class: "mc-add" }, el("span", { class: "s-ico", html: icon("search", 16) }), input, results)),
+      el("div", { class: "mc-tools" }, opt("Charts", howMany),
+        opt("Candles", seg("Candle size", RES.map((r) => [r, r]), res, (v) => { res = v; keep(); cells.forEach((c) => c.chart?.setRes(res)); })),
+        el("div", { class: "mc-add" }, el("span", { class: "s-ico", html: icon("search", 16) }), input, results))),
+    el("p", { class: "mc-sub", text: "Up to six live charts side by side, starting from your watchlist. This browser remembers the set." }),
     none, grid));
 
   // ---------- cells ----------
@@ -45,7 +49,7 @@ export async function mount(root, { signal }) {
     grid.style.setProperty("--cols", n === 2 ? 2 : n === 4 ? 2 : 3);
     const shown = mints.slice(0, n);
     none.hidden = shown.length > 0;
-    none.textContent = "No coins yet. Add one with the search above, or star coins on the screener and they show here.";
+    none.textContent = "No coins yet. Add one with the search above, or star coins in Markets and they show here.";
     cells = shown.map((mint) => {
       const ctl = new AbortController(), started = res;
       signal.addEventListener("abort", () => ctl.abort(), { once: true });
@@ -58,7 +62,7 @@ export async function mount(root, { signal }) {
       candleChart(chartBox, { mint, res, signal: ctl.signal, view: () => ({ k: 1, volK: 1, fmt: (x) => price(x, ""), volFmt: usd }) }).then((c) => { cell.chart = c; if (res !== started) c?.setRes(res); });
       return cell;
     });
-    const empty = Array.from({ length: shown.length ? n - shown.length : 0 }, () => el("div", { class: "mc-cell mc-empty", text: "Add a coin with the search above." }));
+    const empty = Array.from({ length: shown.length ? n - shown.length : 0 }, () => el("button", { class: "mc-cell mc-empty", type: "button", onclick: () => input.focus(), html: icon("plus", 16) }, "Add a coin"));
     grid.replaceChildren(...cells.map((c) => c.n), ...empty);
     heads();
   }
@@ -95,7 +99,7 @@ export async function mount(root, { signal }) {
     mints = [mint, ...mints.filter((m) => m !== mint)].slice(0, 6);
     if (added && mints.length > n) n = mints.length <= 4 ? 4 : 6;
     keep();
-    $$(".mc-bar .seg")[0].querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v === n)));
+    showN();
     layout();
   };
   async function run() {
@@ -106,7 +110,7 @@ export async function mount(root, { signal }) {
       if (my !== seq) return;
       results.replaceChildren(...(coins.length ? coins.map((c, i) => el("button", { type: "button", class: "r", id: "mcr" + i, role: "option", "aria-selected": "false", onclick: () => add(c.mint) },
         avatar(c), el("span", { class: "t" }, el("b", { text: symbolOf(c) }), el("small", { text: nameOf(c) || short(c.mint) })),
-        el("span", { class: "v" }, price(c.priceUsd), el("small", { text: usd(c.mcapUsd) ? "Mcap " + usd(c.mcapUsd) : "" })))) : [el("p", { text: `No coin matches “${q}”.` })]));
+        el("span", { class: "v" }, price(c.priceUsd), el("small", { text: usd(c.mcapUsd) ? "MC " + usd(c.mcapUsd) : "" })))) : [el("p", { text: `No coin matches “${q}”.` })]));
       results.hidden = false;
       input.setAttribute("aria-expanded", "true");
       if (coins.length) mark(0);
@@ -128,7 +132,7 @@ export async function mount(root, { signal }) {
 
   // nothing saved and no watchlist: start from the top of Trending, without saving it as the user's choice
   if (!mints.length && !saved) {
-    try { mints = (await api("/api/coins?tab=trending&window=h1&limit=6")).coins.map((c) => c.mint); n = fit(mints.length); } catch { /* the empty line explains */ }
+    try { mints = (await api("/api/coins?tab=trending&window=h1&limit=6")).coins.map((c) => c.mint); n = fit(mints.length); showN(); } catch { /* the empty line explains */ }
     if (signal.aborted) return;
   }
   layout();

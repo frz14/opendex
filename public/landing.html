@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>opendex · open-source DEX infrastructure for Solana</title>
 <meta name="description" content="Build your own DEX from open-source parts. opendex reads trades from the Solana chain, draws the charts, ranks coins by public rules and swaps from the user's own wallet. MIT licensed.">
-<meta name="theme-color" content="#0c0c0e">
+<meta name="theme-color" content="#0d0e10">
 <link rel="canonical" href="https://opendex.bid/">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/icon.png" type="image/png" sizes="64x64">
@@ -21,7 +21,7 @@
 <meta property="og:image:alt" content="The opendex app taken apart into four plates, with its source code lit up underneath.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@300..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/landing.css">
 <script>document.documentElement.classList.add("js")</script>
 </head>
@@ -58,7 +58,7 @@
       <div class="tilt"><div class="cam">
         <i class="pool"></i>
         <i class="edge-b"></i><i class="edge-l"></i>
-        <div class="board" aria-hidden="true"><span class="b-mark"><svg width="21" height="21"><use href="#mark"/></svg>opendex</span><span class="b-search">Search mint, symbol or name</span></div>
+        <div class="board" aria-hidden="true"><span class="b-mark"><svg width="21" height="21"><use href="#mark"/></svg>opendex</span><span class="b-nav"><b>Markets</b>Pulse<span>Portfolio</span></span><span class="b-search">Search coins, or jump to…</span></div>
 
         <div class="well p-chart" aria-hidden="true"><pre>  signal.addEventListener("abort", () =&gt; chart.remove());
 
@@ -116,7 +116,7 @@ export function trendScore(s) {
           <a class="spine" href="https://github.com/frz14/opendex/blob/main/public/js/chart.js" target="_blank" rel="noopener"><b>Charts</b> <code>public/js/chart.js</code></a><i class="side"></i>
           <div class="face" aria-hidden="true">
             <span class="av" data-mint="Ce2gx9KGXJ6C9Mp5b5x1sn9Mg87JwEbrQby4Zqo3pump">N</span>
-            <span class="c-nm"><b>neet</b> NotInEmploymentEducationTraining</span><span class="c-sub">PumpSwap · Ce2g…pump</span>
+            <span class="c-nm"><b>neet</b> NotInEmploymentEducationTraining</span><span class="c-sub">PumpSwap<span>Ce2g…pump</span></span>
             <span class="fig mc">Market cap<b>$34.2M</b></span><span class="fig">Price<b class="px">$0.03425</b></span>
             <svg class="flat" viewBox="0 0 496 206"><path class="vu" d="M15.8 206v-2.4h9.3v2.4zM29.5 206v-2.4h9.3v2.4zM43.2 206v-3.1h9.3v3.1zM70.5 206v-3.3h9.3v3.3zM125.2 206v-2.1h9.3v2.1zM166.2 206v-4.1h9.3v4.1zM179.8 206v-2.2h9.3v2.2zM193.5 206v-32h9.3v32zM207.2 206v-12.6h9.3v12.6zM234.5 206v-2h9.3v2zM248.2 206v-3h9.3v3zM261.8 206v-2h9.3v2zM302.8 206v-2.1h9.3v2.1zM343.8 206v-24.3h9.3v24.3zM357.5 206v-2.1h9.3v2.1zM412.2 206v-27.9h9.3v27.9zM466.8 206v-5.6h9.3v5.6zM480.5 206v-25.6h9.3v25.6z"/><path class="vd" d="M2.2 206v-2.3h9.3v2.3zM56.8 206v-2.5h9.3v2.5zM84.2 206v-3.4h9.3v3.4zM97.8 206v-2.4h9.3v2.4zM111.5 206v-3h9.3v3zM138.8 206v-2.5h9.3v2.5zM152.5 206v-2.5h9.3v2.5zM220.8 206v-2h9.3v2zM275.5 206v-2h9.3v2zM289.2 206v-2.2h9.3v2.2zM316.5 206v-3.3h9.3v3.3zM330.2 206v-13.1h9.3v13.1zM371.2 206v-3.8h9.3v3.8zM384.8 206v-2.9h9.3v2.9zM398.5 206v-4h9.3v4zM425.8 206v-10.3h9.3v10.3zM439.5 206v-6.1h9.3v6.1zM453.2 206v-9.9h9.3v9.9z"/><path class="wu" d="M20.5 132.2V146M34.1 127.2V132.2M47.9 126.2V130.9M75.2 122.3V141.3M129.8 117.7V125.9M170.8 113.2V153.4M184.5 110.4V114.8M198.2 79.6V110.4M211.8 36.8V79.6M239.2 23.7V62.5M252.8 18.7V23.7M266.4 11.2V20.2M307.4 9V44.7M348.4 9.2V44M362.1 8.1V43.9M416.8 31.5V75.4M471.4 21.8V58.6"/><path class="wd" d="M6.9 128.8V134.7M61.4 124.4V158.3M88.9 122.3V140.8M102.5 121.7V126M116.2 121V160M143.5 117.3V153.3M157.2 153.3V153.4M225.5 36.8V62.5M280.1 11.2V40.3M293.8 40.3V44.7M321.1 9V41.1M334.8 9.2V44M375.8 8.1V45M389.4 12.8V49.6M403.1 49.6V57.9M430.4 31.5V51.8M444.1 24.2V53.5M457.8 53.5V58.6"/><use href="#candles"/></svg>
           </div>
@@ -138,8 +138,8 @@ export function trendScore(s) {
           <a class="spine" href="https://github.com/frz14/opendex/blob/main/src/rules.js" target="_blank" rel="noopener"><b>Rules</b> <code>src/rules.js</code></a><i class="side"></i>
           <div class="face" aria-hidden="true">
             <b class="f-h">On Trending</b><span class="f-w">Last hour</span>
-            <div class="sp"><span>Txns<b>149</b></span><span>Buys<b>112</b></span><span>Sells<b>37</b></span><i style="--a:112;--b:37"></i></div>
-            <div class="sp"><span>Volume<b>$18.6K</b></span><span>Buy vol<b>$12.5K</b></span><span>Sell vol<b>$6.12K</b></span><i style="--a:207;--b:102"></i></div>
+            <div class="sp"><span>Trades<b>149</b></span><span>Buys<b>112</b></span><span>Sells<b>37</b></span><i style="--a:112;--b:37"></i></div>
+            <div class="sp"><span>Volume<b>$18.6K</b></span><span>Bought<b>$12.5K</b></span><span>Sold<b>$6.12K</b></span><i style="--a:207;--b:102"></i></div>
             <span class="kv k3">Liquidity<b>12,354 SOL</b></span>
             <span class="kv k4">Score<b>82,817,925</b></span>
           </div>
@@ -244,7 +244,7 @@ export function trendScore(s) {
             <p class="strip no"><span><b>7 trades in the hour</b> isn't enough. That coin is not on Trending.</span></p>
           </div>
           <div class="sc s-lis"><p class="tabs"><b>Trending</b><span>New</span><span>Graduating</span><span>Graduated</span><span>Gainers</span><i>1H</i></p>
-            <div class="th"><span>#</span><span>Token</span><span>Price</span><span>Txns</span><span>Volume</span><span>1H</span><span>Mcap</span></div>
+            <div class="th"><span>#</span><span>Coin</span><span>Price</span><span>Trades</span><span>Volume</span><span>1H</span><span>Market cap</span></div>
             <div class="at first"></div>
             <div class="row-c"><span>2</span><span class="tok"><span class="av" data-mint="CB9dDufT3ZuQXqqSfa1c5kY935TEreyBw9XJXxHKpump">U</span><b>USDUC</b><small>unstable coin</small></span><span>$0.001442</span><span>156</span><span>$14.9K</span><span class="up">+4.1%</span><span>$1.44M</span></div>
             <div class="row-c"><span>3</span><span class="tok"><span class="av" data-mint="4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump">M</span><b>mihao</b><small>ni hao cat</small></span><span>$0.00348</span><span>109</span><span>$4.53K</span><span class="dn">−2.6%</span><span>$3.27M</span></div>

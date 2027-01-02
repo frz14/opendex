@@ -27,17 +27,18 @@ export async function candleChart(box, { mint, res, signal, view, legend }) {
   if (signal.aborted) return null;
   box.replaceChildren();
 
-  const css = getComputedStyle(document.documentElement);
-  const up = css.getPropertyValue("--up").trim(), down = css.getPropertyValue("--down").trim();
+  // colours come from the theme's tokens, and are read again when the theme changes
+  const tone = () => { const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim(); return { up: v("--up"), down: v("--down"), bg: v("--bg"), muted: v("--muted"), line: v("--line"), raise: v("--raise-2"), upBg: v("--up-bg"), downBg: v("--down-bg") }; };
+  let c0 = tone(), up = c0.up, down = c0.down;
   const local = (t, o) => new Date(t * 1000).toLocaleString([], o);
   const chart = L.createChart(box, {
     autoSize: true,
-    layout: { background: { type: L.ColorType.Solid, color: "#0c0c0e" }, textColor: "#8f8e95", fontFamily: "Inter, system-ui, sans-serif", fontSize: 11, attributionLogo: true },
-    grid: { vertLines: { color: "rgba(255,255,255,.035)" }, horzLines: { color: "rgba(255,255,255,.035)" } },
+    layout: { background: { type: L.ColorType.Solid, color: c0.bg }, textColor: c0.muted, fontFamily: "Host Grotesk, system-ui, sans-serif", fontSize: 12, attributionLogo: true },
+    grid: { vertLines: { visible: false }, horzLines: { color: c0.line } },
     rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.1, bottom: 0.24 } },
     timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4,
       tickMarkFormatter: (t, type) => (type < 3 ? local(t, { month: "short", day: "numeric" }) : local(t, { hour: "2-digit", minute: "2-digit" })) },
-    crosshair: { vertLine: { color: "rgba(255,255,255,.22)", labelBackgroundColor: "#26262c" }, horzLine: { color: "rgba(255,255,255,.22)", labelBackgroundColor: "#26262c" } },
+    crosshair: { vertLine: { color: c0.muted, labelBackgroundColor: c0.raise }, horzLine: { color: c0.muted, labelBackgroundColor: c0.raise } },
     localization: { timeFormatter: (t) => local(t, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) },
   });
   const v0 = view();
@@ -50,7 +51,7 @@ export async function candleChart(box, { mint, res, signal, view, legend }) {
 
   let raw = [], last = 0, gen = 0, k = v0.k, vk = v0.volK, trades = [];
   const bar = (c) => ({ time: c.t, open: c.o * k, high: c.h * k, low: c.l * k, close: c.c * k });
-  const vbar = (c) => ({ time: c.t, value: c.v * vk, color: c.c >= c.o ? "rgba(34,197,94,.32)" : "rgba(242,88,88,.32)" });
+  const vbar = (c) => ({ time: c.t, value: c.v * vk, color: c.c >= c.o ? c0.upBg : c0.downBg });
   const note = wait("No trades in this coin since the indexer started.");
 
   function draw(fit) {
@@ -110,8 +111,17 @@ export async function candleChart(box, { mint, res, signal, view, legend }) {
       "Vol ", el("b", { text: volFmt(c.v * vk) }));
   }
   chart.subscribeCrosshairMove((p) => showLegend(p));
+  addEventListener("opendex:theme", () => {
+    c0 = tone(); up = c0.up; down = c0.down;
+    chart.applyOptions({ layout: { background: { type: L.ColorType.Solid, color: c0.bg }, textColor: c0.muted }, grid: { horzLines: { color: c0.line } },
+      crosshair: { vertLine: { color: c0.muted, labelBackgroundColor: c0.raise }, horzLine: { color: c0.muted, labelBackgroundColor: c0.raise } } });
+    candles.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down });
+    draw(false);
+  }, { signal });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => dispatchEvent(new Event("opendex:theme")), { signal });
 
   await full();
+  if (signal.aborted) return null; // the page moved on while the first candles loaded: the chart is already torn down
   every(5000, tick, signal);
   return {
     setRes(r) { if (r === res) return; res = r; raw = []; last = 0; candles.setData([]); vol.setData([]); full(); },
@@ -124,5 +134,7 @@ export async function candleChart(box, { mint, res, signal, view, legend }) {
       candles.priceScale().applyOptions({ autoScale: true });
     },
     setMarkers(list) { trades = list; drawMarks(); },
+    /** the chart as it is on screen, as a canvas */
+    shot: () => chart.takeScreenshot(),
   };
 }

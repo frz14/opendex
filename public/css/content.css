@@ -1,0 +1,155 @@
+/* The two reading pages. /rules is long-form: one text column of about 68 characters on the page margin, with its contents
+   beside it from 1100 px and as a strip under the top bar below that. /list is a three-step form beside a live preview
+   of the coin page's About section. Nothing is boxed: a section is a heading and space. */
+
+/* ---------- shared: the page, its title, the sentence under it, code ---------- */
+.doc, .fm { --col: 552px; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; padding: 28px var(--pad) 96px; }
+.pg-h, .prose, .steps { max-width: var(--col); }
+.pg-h h1 { font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.35; text-wrap: balance; }
+.lede { margin-top: 8px; color: var(--body); font-size: 16px; font-weight: 450; line-height: 1.6; text-wrap: pretty; }
+.code { margin: 14px 0 18px; padding: 14px 16px; border-radius: var(--r-row); background: var(--raise); color: var(--body); font-size: 14px; font-weight: 500; line-height: 1.7; font-variant-numeric: tabular-nums; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------- /rules: the contents ---------- */
+.toc ul { display: flex; margin: 0; padding: 0; list-style: none; }
+.toc a { display: flex; align-items: center; height: 40px; padding: 0 10px; border-radius: var(--r); color: var(--muted); font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: color .12s, background-color .12s; }
+.toc a:hover { background: var(--hover); color: var(--text); }
+.toc a[aria-current] { color: var(--text); }
+@media (min-width: 1100px) {
+  .doc { grid-template-columns: minmax(0, var(--col)) 200px; column-gap: clamp(56px, 7vw, 112px); }
+  .toc { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: calc(var(--top-h) + 28px); }
+  .toc .lbl { margin: 6px 0 6px; }
+  .toc ul { flex-direction: column; margin-left: -10px; }
+  .toc a { height: 32px; }
+}
+@media (max-width: 1099px) {
+  /* a strip that stays under the top bar, so any section is one tap away from anywhere on the page */
+  .toc { position: sticky; top: var(--top-h); z-index: 5; margin: 16px calc(-1 * var(--pad)) 0; background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
+  .toc .lbl { display: none; }
+  .toc ul { gap: 2px; padding: 4px calc(var(--pad) - 10px); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .toc ul::-webkit-scrollbar { display: none; }
+  .prose h2 { scroll-margin-top: 52px; }
+}
+
+/* ---------- /rules: the text ---------- */
+.prose { color: var(--body); font-size: 16px; font-weight: 450; line-height: 1.65; }
+.prose h2 { margin: 56px 0 12px; color: var(--text); font-size: 19px; font-weight: 650; letter-spacing: -.015em; line-height: 1.3; text-wrap: balance; }
+.prose h2:first-child { margin-top: 40px; }
+.prose p { margin-bottom: 14px; text-wrap: pretty; }
+.prose b, .prose dt { color: var(--text); font-weight: 650; }
+.prose ul { margin: 0 0 16px; padding-left: 20px; }
+.prose li { margin-bottom: 8px; padding-left: 2px; }
+.prose li::marker { color: var(--faint); }
+.prose :not(pre) > code { padding: 1px 5px; border-radius: 5px; background: var(--raise); color: var(--text); font-size: .92em; font-weight: 500; overflow-wrap: anywhere; }
+.prose .note { color: var(--muted); font-size: 14px; line-height: 1.55; }
+/* the bar: three numbers, each under what it counts, set the way the coin page sets its figures */
+.figs { display: flex; flex-wrap: wrap; gap: 14px 44px; margin: 18px 0 20px; }
+.figs dt { color: var(--muted); font-size: 12.5px; font-weight: 450; line-height: 1.45; }
+.figs dd { margin: 0; color: var(--text); font-size: 24px; font-weight: 650; letter-spacing: -.02em; line-height: 1.3; }
+/* the formula: each factor stays whole, so on a phone it breaks before the × and nowhere else */
+.eq { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 18px 0 8px; color: var(--text); font-size: 20px; font-weight: 600; letter-spacing: -.01em; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.eq span { white-space: nowrap; }
+/* the worked example, with the Trending list's own score line under each row */
+.eg { width: 100%; margin: 4px 0 16px; font-size: 14.5px; line-height: 1.3; }
+.eg th, .eg td { height: 46px; padding: 0 0 0 16px; font-weight: 500; text-align: right; white-space: nowrap; }
+.eg thead th { height: 36px; color: var(--muted); font-size: 12.5px; font-weight: 450; }
+.eg th:first-child { padding-left: 0; text-align: left; white-space: normal; }
+.eg tbody th { color: var(--text); font-weight: 600; }
+.eg td:last-child { color: var(--text); font-weight: 600; }
+.eg tbody tr { position: relative; box-shadow: inset 0 -1px 0 var(--line); }
+.eg .sl { position: absolute; left: 0; bottom: -1px; width: var(--s); height: 2px; border-radius: 2px; background: var(--accent); }
+/* a name and what it means, side by side: the lists, the six fake-coin rules, the profile limits */
+.terms { margin: 0 0 16px; }
+.terms > div { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 0 20px; padding: 9px 0; }
+.terms dd { margin: 0; text-wrap: pretty; }
+.prose .thm { margin: 0 0 18px; padding: 0; list-style: none; }
+.prose .thm li { margin: 0; padding: 12px 0; box-shadow: inset 0 -1px 0 var(--line); }
+.prose .thm code { display: block; margin-top: 3px; padding: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 450; }
+
+/* ---------- /list: the form ---------- */
+.fm { row-gap: 36px; }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.step { position: relative; padding: 0 0 40px 40px; counter-increment: step; }
+.step:last-child { padding-bottom: 0; }
+.step::before { content: counter(step); position: absolute; left: 0; top: 0; color: var(--muted); font-size: 17px; font-weight: 650; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.step.done::before, .step:has(#s4.done)::before { content: ""; left: 1px; top: 6px; width: 14px; height: 8px; border: solid var(--up); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.step.off, .step:has(#s2.off), .part.off { opacity: .45; pointer-events: none; }
+.step:has(#s2.off) .part { opacity: 1; }
+.step h2 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; line-height: 1.4; }
+.step > p, .part > p { max-width: 540px; margin: 4px 0 14px; color: var(--body); line-height: 1.55; text-wrap: pretty; }
+.step h2 + .field { margin-top: 12px; }
+.part + .part { margin-top: 28px; }
+.field { display: block; margin-bottom: 6px; }
+#coinBox { margin-top: 14px; }
+.field > .lbl { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.fm .input { height: 40px; }
+.fm textarea.input { height: auto; }
+.fm .hint { display: block; min-height: 20px; margin-top: 4px; font-size: 12.5px; line-height: 1.45; } /* keeps its line, so a message never moves the fields under it */
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+/* the coin that was found: a list row, not a card */
+.found { display: flex; align-items: center; gap: 12px; }
+.found .av { width: 36px; height: 36px; font-size: 14px; }
+.found > div { min-width: 0; }
+.found .nm { display: flex; align-items: baseline; gap: 8px; }
+.found b { flex: none; font-size: 15px; font-weight: 650; }
+.found .nm span { min-width: 0; overflow: hidden; color: var(--muted); font-weight: 450; text-overflow: ellipsis; white-space: nowrap; }
+.found small { display: block; color: var(--muted); font-size: 13px; font-weight: 450; font-variant-numeric: tabular-nums; }
+.signers { margin: 10px 0 0; color: var(--body); font-size: 13.5px; line-height: 1.55; }
+.wallets .signers { margin: 0; }
+.signers code, .say code, .me code { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wallets { display: flex; flex-wrap: wrap; gap: 8px; }
+.me { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; min-height: 40px; color: var(--body); }
+.say { display: flex; gap: 8px; margin: 12px 0 0; color: var(--body); font-size: 13.5px; line-height: 1.5; }
+.say-i { display: inline-flex; flex: none; margin-top: 3px; }
+.say.ok { color: var(--text); }
+.say.ok .say-i { color: var(--up); }
+.drop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px; border: 1px dashed var(--line-2); border-radius: var(--r-row); transition: border-color .12s, background-color .12s; }
+.drop.over { border-color: var(--accent-text); background: var(--hover); }
+.drop img { width: 96px; height: auto; aspect-ratio: 3 / 1; border-radius: 6px; object-fit: cover; }
+.drop:has(#bannerFile:focus-visible) label[for="bannerFile"] { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.drop .info { flex: 1 1 140px; min-width: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.drop .info b { display: block; overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.sign { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.sign .btn { height: 44px; padding: 0 20px; font-size: 15px; }
+.sign .hint { min-height: 0; margin: 0; }
+.done-box { margin-top: 24px; }
+.done-box h2 { display: flex; align-items: center; gap: 8px; }
+.done-box h2 svg { color: var(--up); }
+.done-box p { margin: 6px 0 0; color: var(--body); line-height: 1.55; }
+
+/* ---------- /list: the preview. The classes profileBlock() draws, set as coin.css sets the coin page's About ---------- */
+.preview { max-width: 348px; } /* the width it has on the coin page, at any window size */
+.preview > .lbl { margin-bottom: 18px; }
+.pv-head { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+.pv-head .av { width: 40px; height: 40px; font-size: 15px; }
+.pv-head b { flex: none; font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+.pv-head span { min-width: 0; overflow: hidden; color: var(--muted); font-size: 15px; font-weight: 450; text-overflow: ellipsis; white-space: nowrap; }
+.pv .i-h { margin-bottom: 10px; font-size: 14px; font-weight: 650; }
+.pv .ghost-b { display: grid; place-items: center; aspect-ratio: 3 / 1; margin-bottom: 12px; border: 1px dashed var(--line-2); border-radius: var(--r-row); color: var(--muted); font-size: 13px; }
+.pv .i-banner { display: block; width: 100%; height: auto; max-height: 180px; margin-bottom: 12px; aspect-ratio: 3 / 1; border-radius: var(--r-row); object-fit: cover; background: var(--raise); }
+.pv .i-desc { color: var(--body); font-size: 13.5px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; }
+.pv .socials { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; margin-top: 12px; }
+.pv .socials a { display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 8px; border-radius: var(--r); background: var(--raise); color: var(--body); font-size: 13.5px; font-weight: 600; text-decoration: none; transition: background-color .12s, color .12s; }
+.pv .socials a:hover { background: var(--raise-2); color: var(--text); }
+.pv .signed { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; color: var(--body); font-size: 13px; }
+.pv .signed svg { color: var(--text); }
+.pv .i-sec > :first-child { margin-top: 0; }
+@media (min-width: 1024px) {
+  .fm { grid-template-columns: minmax(0, var(--col)) 348px; column-gap: clamp(40px, 6vw, 96px); }
+  .fm > .pg-h { grid-column: 1 / -1; }
+  /* the coin page's own side column: the same width, behind the same hairline */
+  .preview { position: sticky; top: calc(var(--top-h) + 24px); padding: 2px 0 8px 24px; box-shadow: inset 1px 0 0 var(--line); }
+}
+
+@media (max-width: 767px) {
+  .doc, .fm { padding-top: 14px; padding-bottom: 64px; }
+  .eq { font-size: 18px; }
+  .figs { gap: 14px 28px; }
+  .step { padding-left: 28px; }
+  .row2 { grid-template-columns: minmax(0, 1fr); }
+  .fm .input { height: 44px; font-size: 16px; } /* 16 px, or iOS zooms the page when the field is focused */
+  .fm .btn.sm, .fm .btn { height: 40px; }
+  .sign .btn { width: 100%; height: 48px; }
+}
+@media (max-width: 559px) {
+  .terms > div { grid-template-columns: minmax(0, 1fr); }
+}

@@ -488,6 +488,17 @@ export class Indexer extends DurableObject {
   }
 
   // ---------- reads ----------
+  /** Live = a stream open long enough to have filled the lists. */
+  isLive() { return !!rpcUrl(this.env) && this.h.connected && now() - this.h.connectedAt >= 120; }
+
+  /** One hop for the Worker: our own answer while live, else what a keyless one (src/keyless.js) needs from us. */
+  async read(name, ...args) {
+    if (this.isLive()) return { own: await this[name](...args) };
+    if (name === "list" || name === "coin") this.touch(); // reading still wakes a sleeping stream
+    this.hasProfile(""); // loads the set
+    return { gap: { solUsd: this.solUsd, profiled: this.profileSet, profile: name === "coin" ? this.profile(args[0]) : null } };
+  }
+
   ensureCoinRead(mint) {
     return this.coins.get(mint) || this.sql.exec("SELECT * FROM coins WHERE mint = ?", mint).toArray()[0] || null;
   }
@@ -764,7 +775,7 @@ export class Indexer extends DurableObject {
     const t = now(), rest = this.resting(t);
     const m = this.h.minuteEvents;
     return {
-      connected: this.h.connected, resting: rest, streamMbToday: Math.round(this.used.bytes / 1e5) / 10, lastEventAt: this.h.lastEventAt, lagSec: this.h.lastEventAt ? t - this.h.lastEventAt : null,
+      source: this.isLive() ? "indexer" : "jupiter", connected: this.h.connected, resting: rest, streamMbToday: Math.round(this.used.bytes / 1e5) / 10, lastEventAt: this.h.lastEventAt, lagSec: this.h.lastEventAt ? t - this.h.lastEventAt : null,
       eventsPerMin: m.length > 1 ? Math.round(((m[m.length - 1][1] - m[0][1]) * 60) / Math.max(1, m[m.length - 1][0] - m[0][0])) : 0,
       tradesPerMin: m.length > 1 ? Math.round(((m[m.length - 1][2] - m[0][2]) * 60) / Math.max(1, m[m.length - 1][0] - m[0][0])) : 0,
       coinsTracked: this.live.size, startedAt: this.h.startedAt, openMinutes: this.minutes.size(), pendingPools: this.pending.size,

@@ -1,0 +1,233 @@
+/* A coin. Narrow screens: one column that scrolls, and the side column is the Info tab. From 1100 px: the window's
+   height, chart over the trades pane, the side column on the right, each pane scrolling inside itself.
+   Nothing is boxed but the swap box. Sections are a heading and space. */
+.coin { display: grid; grid-template-columns: minmax(0, 1fr) 348px; }
+.c-main { display: flex; flex-direction: column; min-width: 0; container: cmain / inline-size; }
+.c-main > * { flex: none; }
+
+/* ---------- header: who it is, then the three numbers a trade starts from ---------- */
+.c-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "av nm acts" "av meta meta" "figs figs figs"; align-items: center; gap: 2px 14px; padding: 20px var(--pad) 14px; }
+.ch-av { grid-area: av; position: relative; width: 48px; height: 48px; }
+.ch-av .av { position: absolute; left: 4px; top: 4px; width: 40px; height: 40px; font-size: 15px; }
+.ch-av .ring { position: absolute; inset: 0; color: var(--accent); }
+.c-id { display: contents; }
+.c-nm { grid-area: nm; align-self: end; display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.c-nm h1 { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 20px; font-weight: 700; letter-spacing: -.02em; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.c-nm .nm { flex: 0 1000 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 15px; font-weight: 450; text-overflow: ellipsis; white-space: nowrap; }
+.c-id .meta { grid-area: meta; align-self: start; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; min-width: 0; color: var(--muted); font-size: 13px; font-weight: 450; font-variant-numeric: tabular-nums; }
+.c-id .links { display: inline-flex; align-items: center; gap: 2px; margin-left: -6px; }
+.c-id .links:empty { display: none; }
+.c-id .links .icon-btn { width: 28px; height: 28px; }
+.ca { display: inline-flex; align-items: center; gap: 6px; height: 26px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--body); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; transition: background-color .12s, color .12s; }
+.ca:hover { background: var(--hover); color: var(--text); }
+.ca svg { color: var(--muted); }
+.ca.ok svg { color: var(--up); }
+.ca.bad svg { color: var(--down); }
+/* labels share one row and values the next, so the big market cap and the smaller figures sit on one baseline */
+.c-figs { grid-area: figs; display: grid; grid-auto-flow: column; grid-template-rows: auto auto; align-items: baseline; justify-content: start; gap: 2px 40px; margin: 18px 0 0; }
+.c-figs > div { display: contents; }
+.c-figs dt { grid-row: 1; }
+.c-figs dd { grid-row: 2; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; min-width: 0; margin: 0; font-size: 17px; font-weight: 600; white-space: nowrap; }
+.c-figs .f-mc dd { margin: 0 -5px; padding: 0 5px; font-size: 34px; font-weight: 650; letter-spacing: -.03em; line-height: 1.1; }
+.c-figs small { display: inline-flex; align-items: baseline; gap: 2px; color: var(--muted); font-size: 13px; font-weight: 450; }
+.c-acts { grid-area: acts; align-self: start; display: flex; align-items: center; gap: 2px; }
+.c-more .menu { min-width: 210px; }
+.c-swap { margin-left: 6px; }
+.c-swap .s, .c-swap.in, .rail-show { display: none; }
+@container cmain (min-width: 1000px) {
+  .c-head { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "av nm figs acts" "av meta figs acts"; }
+  .c-figs { margin: 0 28px 0 0; }
+  .c-acts { align-self: center; }
+}
+@container cmain (max-width: 760px) { .c-panels .dt .c-hide { display: none; } .t-maker { width: 128px; } }
+@container cmain (max-width: 560px) { .legend { display: none; } }
+.c-head .c-sk { position: absolute; left: 4px; top: 4px; width: 40px; height: 40px; max-width: none; border-radius: 50%; }
+
+/* likely fake: the sample-data hatch, because both say "not the real thing"; the words stay in text colour */
+.c-fake { display: flex; gap: 10px; align-items: flex-start; margin: 0 var(--pad) 8px; padding: 10px 14px; border-radius: var(--r-row); background: repeating-linear-gradient(135deg, var(--hover) 0 6px, transparent 6px 12px); color: var(--body); font-size: 13.5px; line-height: 1.5; }
+.c-fake-i { flex: none; display: inline-flex; margin-top: 2px; color: var(--text); }
+.c-fake b { color: var(--text); font-weight: 650; }
+.c-fake a { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+
+/* ---------- chart ---------- */
+.c-tools { display: flex; align-items: center; gap: 8px; padding: 0 var(--pad) 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.c-tools::-webkit-scrollbar { display: none; }
+.c-tools .sep { flex: none; width: 1px; height: 16px; background: var(--line-2); }
+.c-tools .tgl { flex: none; }
+.legend { position: absolute; z-index: 3; top: 6px; left: var(--pad); padding: 3px 8px; border-radius: 6px; background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: pre; pointer-events: none; visibility: hidden; }
+.legend b { font-weight: 500; }
+.chart:hover .legend { visibility: visible; }
+@media (hover: none) { .legend { display: none; } }
+.chart { position: relative; height: 320px; padding-left: calc(var(--pad) - 8px); }
+.chart .wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); }
+
+/* ---------- the pane under the chart: trades, top traders, holders ---------- */
+.c-tabs { position: sticky; top: var(--top-h); z-index: 6; display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-height: 48px; padding: 6px var(--pad); background: var(--bg); box-shadow: inset 0 1px 0 var(--line); }
+.c-tabs [role="tablist"] { display: flex; gap: 2px; margin-left: -10px; }
+.c-tabs [role="tab"] { height: 32px; padding: 0 10px; border: 0; border-radius: var(--r); background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; transition: color .12s, background-color .12s; }
+.c-tabs [role="tab"]:hover { background: var(--hover); color: var(--text); }
+.c-tabs [role="tab"][aria-selected="true"] { color: var(--text); }
+.c-tabs [role="tab"][data-tab="info"], .c-tabs .s { display: none; }
+.c-tabs .min .input { width: 100px; height: 32px; }
+.c-tabs .tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.c-panels .dt { table-layout: fixed; }
+.c-panels .dt td { color: var(--body); overflow: hidden; text-overflow: ellipsis; }
+.t-date { width: 96px; }
+.t-type { width: 60px; }
+.t-usd { width: 92px; }
+.t-tok { width: 112px; }
+.t-sol { width: 84px; }
+.t-price { width: 112px; }
+.t-maker { width: 170px; }
+.t-txn { width: 64px; }
+.t-rank { width: 64px; }
+.t-b { width: 100px; }
+.t-x { width: 88px; }
+.t-last { width: 104px; }
+.t-amt { width: 120px; }
+.t-share { width: 150px; }
+
+/* ---------- the side column: swap, the window's numbers, audit, the Trending bar, about, details ---------- */
+.c-info { min-width: 0; padding: 20px 20px 8px; box-shadow: inset 1px 0 0 var(--line); }
+.i-sec { padding: 0 4px 28px; }
+.i-h { margin-bottom: 10px; font-size: 14px; font-weight: 650; }
+.i-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.i-row .i-h { margin: 0; }
+.i-row > b { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.i-note { margin-top: 10px; color: var(--muted); font-size: 13px; font-weight: 450; line-height: 1.5; }
+.i-note a { color: var(--body); text-underline-offset: 3px; }
+
+/* the swap box: the one raised thing on the page */
+.i-swap { margin: 0 0 28px; padding: 14px; border-radius: var(--r-box); background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(0, 0, 0, .04); }
+.i-swap .i-row { align-items: center; margin-bottom: 0; }
+.sw-side button { min-width: 68px; }
+.sw-me { height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.sw-me:hover { background: var(--hover); color: var(--text); }
+.sw-in { position: relative; margin-top: 12px; }
+.sw-in .input { height: 52px; padding-right: 96px; font-size: 22px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.sw-unit { position: absolute; right: 14px; top: 0; display: flex; align-items: center; max-width: 80px; height: 52px; overflow: hidden; color: var(--body); font-size: 13.5px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.sw-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+.sw-chips button { height: 30px; border: 0; border-radius: var(--r); background: var(--raise); color: var(--body); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color .12s, color .12s; }
+.sw-chips button:hover:not(:disabled) { background: var(--raise-2); color: var(--text); }
+.sw-chips button:disabled { opacity: .45; cursor: default; }
+.sw-facts { margin-top: 12px; }
+.i-swap .facts dd { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.i-swap .sw-get dd { color: var(--text); font-size: 15px; font-weight: 650; }
+.sw-get small { color: var(--muted); font-size: 12.5px; font-weight: 450; }
+.sw-go { width: 100%; height: 44px; margin-top: 12px; font-size: 15px; }
+.sw-go.ghost { background: var(--text); color: var(--bg); box-shadow: none; }
+.sw-go.ghost:hover { background: var(--text); opacity: .88; }
+.i-swap .sw-pick { margin-top: 10px; }
+.i-swap .i-note svg { display: inline; vertical-align: -2px; color: var(--up); }
+.sw-hold { margin-top: 10px; color: var(--muted); font-size: 13px; }
+.sw-hold b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sw-by { margin-top: 10px; color: var(--muted); font-size: 12.5px; font-weight: 450; }
+.sw-by a { color: inherit; text-underline-offset: 3px; }
+
+.i-curve .track { height: 4px; border-radius: 2px; background: var(--raise-2); overflow: hidden; }
+.i-curve .track i { display: block; width: var(--p); height: 100%; border-radius: 2px; background: var(--accent); }
+
+/* the window: price change on each, then trades, volume and traders for the one picked */
+.wins { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin-bottom: 14px; padding: 2px; border-radius: var(--r-row); background: var(--raise); }
+.wins button { padding: 6px 2px 7px; border: 0; border-radius: var(--r); background: transparent; text-align: center; transition: background-color .12s; }
+.wins button:hover { background: var(--hover); }
+.wins button[aria-pressed="true"] { background: var(--panel); box-shadow: 0 1px 2px rgba(0, 0, 0, .1), 0 0 0 1px var(--line); }
+.wins .lbl { display: block; font-size: 12px; }
+.wins b { display: block; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.split { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 3px 12px; align-items: center; padding: 8px 0; }
+.split .tot { grid-row: span 2; }
+.split .tot .lbl, .split .bs .lbl { display: block; }
+.split .tot b { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.split .bs { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.split .bs b { font-size: 13.5px; font-weight: 600; }
+.split .bs span:last-child { text-align: right; }
+.ratio { display: flex; gap: 2px; height: 3px; }
+.ratio i { min-width: 0; border-radius: 2px; background: var(--up); }
+.ratio i + i { background: var(--down); }
+.ratio.none i { background: var(--raise-2); }
+.net { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.net b { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* traders not counted yet: one line saying how much of the window has been watched, and a plain bar for it */
+.mk-wait { display: none; }
+.split.wait .bs, .split.wait .ratio { display: none; }
+.split.wait .tot { grid-row: auto; }
+.split.wait .mk-wait { display: grid; gap: 6px; color: var(--body); font-size: 13px; font-variant-numeric: tabular-nums; }
+.mk-wait .watched { display: block; height: 3px; border-radius: 2px; background: var(--raise-2); overflow: hidden; }
+.mk-wait .watched i { display: block; width: var(--p); height: 100%; border-radius: 2px; background: var(--muted); }
+
+.facts { margin: 0; }
+.facts div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.facts dt { color: var(--muted); font-size: 13.5px; font-weight: 450; }
+.facts dd { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--text); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.facts dd small { margin-left: 6px; color: var(--muted); font-size: 12.5px; font-weight: 450; }
+.facts .short dd { color: var(--muted); }
+.facts dd a.addr { margin-right: -2px; padding: 2px 5px; border-radius: 6px; text-decoration: none; transition: background-color .12s; }
+.facts dd a.addr:hover { background: var(--hover-2); }
+.facts .icon-btn { width: 26px; height: 26px; margin-right: -6px; }
+.facts .bar-pct { min-width: 0; grid-auto-flow: column; align-items: center; gap: 8px; }
+.facts .bar-pct i { order: -1; width: 56px; }
+.audit { margin: 4px 0 0; padding: 0; list-style: none; }
+.audit li { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; color: var(--body); font-size: 13.5px; line-height: 1.45; }
+.audit li svg { flex: none; margin-top: 2px; color: var(--muted); }
+.audit li.warn, .audit li.warn svg { color: var(--text); }
+.i-banner { display: block; width: 100%; height: auto; max-height: 180px; margin-bottom: 12px; aspect-ratio: 3 / 1; border-radius: var(--r-row); object-fit: cover; background: var(--raise); }
+.i-desc { color: var(--body); font-size: 13.5px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; }
+.socials { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; margin-top: 12px; }
+.socials a { display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 8px; border-radius: var(--r); background: var(--raise); color: var(--body); font-size: 13.5px; font-weight: 600; text-decoration: none; transition: background-color .12s, color .12s; }
+.socials a:hover { background: var(--raise-2); color: var(--text); }
+.signed { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 0 -8px; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--body); font-size: 13px; transition: background-color .12s, color .12s; }
+.signed:hover { background: var(--hover); color: var(--text); }
+.signed svg { color: var(--text); }
+.i-end { padding: 0 4px 24px; color: var(--muted); font-size: 12.5px; font-weight: 450; line-height: 1.55; }
+.i-end p + p { margin-top: 6px; }
+.i-end a { color: var(--body); text-underline-offset: 3px; }
+
+/* ---------- breakpoints ---------- */
+@media (min-width: 1100px) {
+  .coin { height: calc(100vh - var(--top-h)); height: calc(100dvh - var(--top-h)); min-height: 560px; }
+  .c-main, .c-info { min-height: 0; }
+  .chart { flex: 1 1 0; height: auto; min-height: 200px; }
+  .c-pane { display: flex; flex: 0 0 clamp(200px, 36%, 420px); flex-direction: column; min-height: 0; }
+  .c-tabs { position: static; flex: none; }
+  .c-panels { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--raise-2) transparent; }
+  .c-panels .dt th { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+  .c-info { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--raise-2) transparent; }
+  .t10 { display: none; } /* the Audit lines beside the Holders tab already show the top 10 */
+}
+@media (min-width: 1280px) { html[data-rail="off"] .rail-show { display: inline-grid; } }
+@media (max-width: 1399px) { .coin { grid-template-columns: minmax(0, 1fr) 324px; } .c-info { padding-left: 16px; padding-right: 16px; } }
+@media (max-width: 1099px) {
+  .coin { grid-template-columns: minmax(0, 1fr); }
+  .c-info { padding: 16px var(--pad) 8px; box-shadow: none; }
+  .c-swap.in { display: inline-flex; }
+  .sw-chips button, .sw-me { height: 40px; }
+  .coin:not([data-tab="info"]) .c-info { display: none; }
+  .coin[data-tab="info"] .c-panels { display: none; }
+  .c-tabs [role="tab"][data-tab="info"] { display: inline-block; }
+  .coin[data-tab="info"] .c-tabs .tools { display: none; }
+  .chart { height: 400px; }
+}
+/* tablets: the Info tab's sections in two balanced columns instead of rows stretched across the screen */
+@media (min-width: 700px) and (max-width: 1099px) {
+  .c-info { column-count: 2; column-gap: 40px; }
+  .c-info > * { break-inside: avoid; }
+}
+@media (max-width: 767px) {
+  .c-head { padding-top: 12px; gap: 2px 12px; }
+  .c-figs { gap: 2px 28px; margin-top: 14px; }
+  .c-figs .f-mc dd { font-size: 28px; }
+  .c-figs dd { font-size: 15px; }
+  .c-tabs .l { display: none; }
+  .c-tabs .s { display: inline; }
+  /* the one action stays at the thumb */
+  .c-swap, .c-swap.in { position: fixed; left: var(--pad); right: var(--pad); bottom: calc(var(--tab-h) + 10px); z-index: 20; height: 48px; margin: 0; font-size: 15px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -1px 0 var(--btn-shade), 0 8px 24px -6px rgba(0, 0, 0, .35); }
+  .coin { padding-bottom: 72px; }
+  .coin[data-tab="info"] .c-swap.in { display: none; } /* the swap box itself is on screen */
+  .chart { height: 340px; }
+  .c-tabs [role="tablist"] { flex: 1; }
+  .c-tabs [role="tab"] { flex: 1; height: 38px; }
+  .c-panels .dt .c-hide { display: none; }
+  .c-panels .dt th:first-child, .c-panels .dt td:first-child { padding-left: var(--pad); }
+  .t-maker { width: 112px; }
+  .t-date { width: 64px; }
+}

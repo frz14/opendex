@@ -1,0 +1,197 @@
+/* Pulse, Multichart, Portfolio and the chart other sites embed. The same voice as the lists: a name set large, one
+   sentence, rows on hairlines, nothing boxed. embed.html loads only base.css and this file. */
+
+/* ---------- pulse: three lists side by side ---------- */
+.pulse { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; column-gap: 40px; padding: 16px var(--pad) 64px; }
+.p-switch { display: none; }
+/* the three columns share their rows, so a sentence that wraps in one never pushes its list out of line with the others */
+.p-col { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-content: start; min-width: 0; }
+.p-head { position: sticky; top: var(--top-h); z-index: 3; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0 6px; background: var(--bg); }
+.p-head h2 { font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.35; }
+.p-head a { color: inherit; text-decoration: none; transition: color .12s; }
+.p-head a:hover { color: var(--accent-text); }
+.p-what { display: flex; align-items: baseline; justify-content: space-between; gap: 2px 16px; flex-wrap: wrap; padding: 0 0 12px; color: var(--muted); font-size: 13.5px; }
+.p-win { white-space: nowrap; }
+.p-list { margin: 0; padding: 0; list-style: none; }
+.p-row { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "av l1 px" "av l2 ch"; align-items: center; gap: 1px 12px; height: 60px; padding: 10px 0; box-shadow: inset 0 -1px 0 var(--line); }
+.p-av { grid-area: av; }
+.p-av .av { width: 36px; height: 36px; font-size: 13px; }
+/* in a narrow column the name goes first, then the symbol shortens; the ring and the age always stay whole */
+.p-l1 { grid-area: l1; display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow-x: clip; white-space: nowrap; }
+.p-row .rl { flex: none; color: var(--text); text-decoration: none; outline: none; }
+.p-row .rl::after { content: ""; position: absolute; inset: 3px -8px; z-index: 1; border-radius: var(--r-row); transition: background-color .12s; }
+.p-row:hover .rl::after { background: var(--hover); }
+.p-row .rl:focus-visible::after { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.p-row .sym { display: block; max-width: 14ch; overflow: hidden; font-size: 14.5px; font-weight: 650; text-overflow: ellipsis; transition: color .12s; }
+.p-row:hover .sym { color: var(--accent-text); }
+.p-row .nm { flex: 0 1000 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 13.5px; font-weight: 450; text-overflow: ellipsis; }
+.p-ven { display: contents; }
+.p-l1 .ven { align-self: center; }
+.p-l1 .ago { flex: none; color: var(--muted); font-size: 12.5px; font-weight: 450; }
+.p-l1 .star { position: relative; z-index: 2; align-self: center; width: 28px; height: 28px; margin: -6px 0 -6px -6px; opacity: 0; }
+.p-row:hover .star, .p-l1 .star:focus-visible, .p-l1 .star[aria-pressed="true"] { opacity: 1; }
+.p-px, .p-ch { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.p-px { grid-area: px; font-size: 14.5px; font-weight: 500; }
+.p-ch { grid-area: ch; font-size: 13.5px; font-weight: 600; }
+/* a stat that does not fit wraps out of sight whole, never cut mid-number */
+.p-stats { grid-area: l2; display: flex; flex-wrap: wrap; gap: 0 10px; min-width: 0; height: 18px; overflow: hidden; color: var(--muted); font-size: 12.5px; font-weight: 450; line-height: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.p-stats b { color: var(--body); font-weight: 500; }
+/* how far along its curve: the same line the Graduating list draws */
+.p-bar { display: contents; }
+.p-bar i { position: absolute; left: 0; bottom: -1px; z-index: 2; display: block; width: var(--p); height: 2px; border-radius: 2px; background: var(--accent); }
+.p-row.fresh { animation: fresh 1.2s ease-out; }
+.p-row.sk { box-shadow: none; }
+.p-row.sk i:first-child { grid-area: av; width: 36px; height: 36px; max-width: none; border-radius: 50%; }
+.p-row.sk i:nth-child(2) { grid-area: l1; width: 40%; max-width: 140px; }
+.p-row.sk i:nth-child(3) { grid-area: l2; width: 70%; max-width: 220px; }
+.p-list .one-line { padding: 28px 0; }
+/* no room, or no pointer to hover with: only a star already given shows */
+@media (hover: none), (max-width: 1279px) { .p-l1 .star:not([aria-pressed="true"]) { display: none; } }
+@media (min-width: 1024px) and (max-width: 1279px) { .pulse { column-gap: 32px; } .p-row .sym { max-width: 8ch; } }
+@media (max-width: 1023px) {
+  .p-switch { display: flex; gap: 18px; padding: 10px var(--pad) 0; }
+  .p-switch button { height: 44px; padding: 0; border: 0; background: transparent; color: var(--faint); font-size: 20px; font-weight: 650; letter-spacing: -.02em; transition: color .12s; }
+  .p-switch button:hover { color: var(--body); }
+  .p-switch [aria-pressed="true"] { color: var(--text); }
+  .pulse { display: block; padding-top: 0; padding-bottom: 24px; }
+  .p-col { display: none; }
+  .pulse[data-col="new"] .p-col[data-col="new"], .pulse[data-col="graduating"] .p-col[data-col="graduating"], .pulse[data-col="graduated"] .p-col[data-col="graduated"] { display: block; }
+  .p-head { display: none; } /* the switch above names the list */
+  .p-row { height: 64px; padding: 11px 0; }
+}
+
+/* ---------- multichart ---------- */
+.mc { display: flex; flex-direction: column; min-height: calc(100vh - var(--top-h) - var(--tab-h)); min-height: calc(100dvh - var(--top-h) - var(--tab-h)); padding: 0 var(--pad) 24px; }
+.mc-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; padding-top: 28px; }
+.mc-bar h1 { font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.35; }
+.mc-tools { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; }
+.mc-opt { display: inline-flex; align-items: center; gap: 8px; }
+.mc-sub { margin-top: 8px; color: var(--muted); font-size: 13.5px; }
+.mc-add { position: relative; width: 240px; }
+.mc-add .s-ico { position: absolute; left: 11px; top: 10px; color: var(--muted); pointer-events: none; }
+.mc-add .input { padding-left: 34px; }
+.mc-res { right: 0; top: calc(100% + 6px); width: 360px; max-width: calc(100vw - 2 * var(--pad)); max-height: min(60vh, 420px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.mc-res .r { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; height: 44px; padding: 0 10px; border: 0; border-radius: var(--r-row); background: transparent; color: var(--text); text-align: left; }
+.mc-res .r:hover, .mc-res .r[aria-selected="true"] { background: var(--hover-2); }
+.mc-res .t { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+.mc-res .t b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.mc-res .t small { min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; }
+.mc-res .v { display: grid; justify-items: end; font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; }
+.mc-res .v small { color: var(--muted); font-size: 12.5px; }
+.mc-res p { padding: 14px 10px; color: var(--muted); }
+.mc-grid { display: grid; flex: 1; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); grid-auto-rows: minmax(260px, 1fr); gap: 20px 32px; margin-top: 20px; }
+.mc-cell { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.mc-head { display: flex; align-items: center; gap: 10px; flex: none; height: 40px; font-variant-numeric: tabular-nums; }
+.mc-head .t { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--text); font-size: 14.5px; font-weight: 650; text-decoration: none; }
+.mc-head .sym { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .12s; }
+.mc-head .t:hover .sym { color: var(--accent-text); }
+.mc-head .p { margin-left: 2px; white-space: nowrap; }
+.mc-head .c { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.mc-head .sp { flex: 1; }
+.mc-head .icon-btn { margin-right: -8px; }
+.mc-chart { position: relative; flex: 1; min-height: 0; margin-left: -8px; }
+.mc-chart .wait, .emb .wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); }
+/* an empty place is a button that takes you to the search */
+.mc-empty { flex-direction: row; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: var(--r-box); background: var(--hover); color: var(--muted); font-weight: 600; transition: background-color .12s, color .12s; }
+.mc-empty:hover { background: var(--hover-2); color: var(--text); }
+.mc-none { padding: 28px 0; color: var(--muted); }
+@media (max-width: 1099px) { .mc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767px) {
+  /* the name, what it is, then the controls: the bar's two parts become rows of the page so the sentence can sit between them */
+  .mc-bar { display: contents; }
+  .mc-bar h1 { padding-top: 14px; font-size: 20px; }
+  .mc-sub { order: 1; margin-top: 4px; }
+  .mc-tools { order: 2; gap: 8px; margin-top: 14px; }
+  .mc-none, .mc-grid { order: 3; }
+  .mc-opt { flex: 3; }
+  .mc-opt + .mc-opt { flex: 4; }
+  .mc-opt .lbl { display: none; }
+  .mc-opt .seg { flex: 1; }
+  .mc-opt .seg button { flex: 1; height: 40px; padding: 0; }
+  .mc-add { flex: 1 0 100%; }
+  .mc-add .input { height: 40px; }
+  .mc-add .s-ico { top: 12px; }
+  .mc-res { left: 0; width: auto; }
+  .mc-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 340px; gap: 16px; }
+  .mc-head .icon-btn { width: 40px; height: 40px; }
+  .mc-empty { min-height: 0; height: 96px; }
+}
+
+/* ---------- portfolio: the total, then SOL and every coin with a price ---------- */
+.pf { padding-bottom: 64px; }
+.pf h1 { padding: 28px var(--pad) 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.35; }
+.pf-top { padding: 20px var(--pad) 28px; }
+.pf-head { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.pf-total { margin: 0 -5px; padding: 0 5px; font-size: 34px; font-weight: 650; letter-spacing: -.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.pf-who { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; margin-top: 6px; color: var(--muted); font-size: 13px; font-weight: 450; }
+.pf-who .addr { padding: 3px 6px; border-radius: 6px; color: var(--body); font-variant-numeric: tabular-nums; text-decoration: none; transition: background-color .12s, color .12s; }
+.pf-who .addr:hover { background: var(--hover); color: var(--text); }
+.pf-link { height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; transition: background-color .12s; }
+.pf-link:hover { background: var(--hover); }
+.pf-intro { max-width: 52ch; color: var(--body); font-size: 15px; line-height: 1.6; }
+.pf-head .btn { margin-top: 16px; }
+.pf-top .sw-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pf-top .one-line { padding: 12px 0 0; }
+.pf-look { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; max-width: 440px; margin-top: 32px; }
+.pf-look .lbl { grid-column: 1 / -1; }
+.pf-look .btn { height: 36px; }
+/* the shared data table, set on the page margin like the lists: hairlines stop at the margin, and only a row that opens a coin answers the pointer */
+.pf-t { width: calc(100% - 2 * var(--pad)); margin: 0 var(--pad); table-layout: fixed; }
+.pf-t th:not(:first-child) { width: 136px; }
+.pf-t td { height: 52px; }
+.pf-t th:first-child, .pf-t td:first-child { padding-left: 0; }
+.pf-t th:last-child, .pf-t td:last-child { padding-right: 0; }
+.pf-t tbody tr { position: relative; box-shadow: inset 0 -1px 0 var(--line); }
+.pf-t tbody tr:hover > td { background: none; }
+.pf-t td b { font-weight: 600; }
+.pf-coin { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pf-coin > b, .pf-coin .rl { flex: none; max-width: 16ch; overflow: hidden; color: var(--text); font-size: 14.5px; font-weight: 650; text-decoration: none; text-overflow: ellipsis; outline: none; transition: color .12s; }
+.pf-coin .rl::after { content: ""; position: absolute; inset: 3px -10px; border-radius: var(--r-row); transition: background-color .12s; }
+.pf-t tr:hover .rl::after { background: var(--hover); }
+.pf-coin .rl:focus-visible::after { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.pf-t tr:hover .rl { color: var(--accent-text); }
+.pf-coin .nm, .pf-fake { min-width: 0; overflow: hidden; color: var(--muted); font-size: 13.5px; font-weight: 450; text-overflow: ellipsis; }
+.pf-fake { position: relative; z-index: 1; color: var(--text); } /* above the row's link, so its title can be read */
+.pf-fake .sus-ic { margin-right: 6px; }
+.pf-t tr.sus > td { opacity: .6; }
+.pf-note { max-width: 76ch; padding: 16px var(--pad) 0; color: var(--muted); font-size: 13px; font-weight: 450; line-height: 1.5; }
+@media (min-width: 768px) {
+  /* a wallet on screen: its total on the left, the look-up on the right */
+  .pf-top:has(.pf-total) { display: grid; grid-template-columns: minmax(0, 1fr) 380px; align-items: end; column-gap: 24px; }
+  .pf-top:has(.pf-total) .pf-look { grid-area: 1 / 2; margin-top: 0; }
+  .pf-top:has(.pf-total) > :not(.pf-head, .pf-look) { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) {
+  .pf h1 { padding-top: 14px; font-size: 20px; }
+  .pf-total { font-size: 28px; }
+  .pf-link, .pf-who .addr { height: 40px; display: inline-flex; align-items: center; }
+  .pf-head .btn, .pf-look .btn, .pf-look .input { height: 44px; }
+  .pf-t .c-hide { display: none; }
+  .pf-t th:not(:first-child) { width: 92px; }
+  .pf-t td { height: 60px; }
+  .pf-fake { font-size: 0; } /* the icon alone; its words are in the title and under the table */
+}
+
+/* ---------- the embedded chart: one row of facts over the chart, in the visitor's own theme ---------- */
+.emb { display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.emb header { display: flex; align-items: center; gap: 6px 14px; flex: none; min-height: 48px; padding: 6px 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.emb header p { white-space: normal; }
+.emb .chart { position: relative; flex: 1; min-height: 0; }
+.e-coin { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text); text-decoration: none; }
+.e-coin b { overflow: hidden; font-size: 14.5px; font-weight: 650; text-overflow: ellipsis; transition: color .12s; }
+.e-coin:hover b { color: var(--accent-text); }
+.e-figs { display: flex; align-items: baseline; gap: 10px; }
+.e-figs b { font-weight: 600; }
+.e-figs span { font-size: 13px; font-weight: 600; }
+.e-figs .e-mc { font-weight: 450; }
+.emb .seg { margin-left: auto; }
+.emb .mark { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--text); font-size: 15px; font-weight: 700; letter-spacing: -.04em; text-decoration: none; }
+.emb .mark svg { width: 18px; height: 18px; color: var(--accent); }
+.emb .sample { font-size: 12px; padding: 4px 12px; }
+@media (max-width: 620px) { .e-mc, .emb .mark .rest { display: none; } }
+@media (max-width: 430px) {
+  .emb header { flex-wrap: wrap; }
+  .emb .seg { order: 5; flex: 1 0 100%; }
+  .emb .seg button { flex: 1; height: 36px; }
+  .emb .mark { margin-left: auto; }
+}

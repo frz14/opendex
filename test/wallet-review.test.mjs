@@ -133,9 +133,10 @@ test("real balances are not priced with sample data", async () => {
   // a second copy of the page's modules, opened with ?mock=1; the sample module arrives a moment after the page does
   registerHooks({ resolve: (spec, ctx, next) => (spec === "/mock.js" ? { shortCircuit: true, url: "data:text/javascript,await new Promise((r) => setTimeout(r, 20)); export const start = async () => {}; export const api = async (p) => p.includes('health') ? { solUsd: 100 } : { coins: [] };" }
     : ctx.parentURL?.endsWith("?mock") ? { ...next(spec, ctx), url: next(spec, ctx).url + "?mock" } : next(spec, ctx)) });
-  g.location = new URL("https://dex.test/portfolio?mock=1"); g.setInterval = () => 0; g.document.querySelector = () => new Node_("main"); Node_.prototype.prepend = () => {};
+  g.location = new URL("https://dex.test/portfolio?mock=1"); g.setInterval = () => 0; g.document.querySelector = () => new Node_("main"); g.document.body = new Node_("body"); Node_.prototype.prepend = () => {}; // the sample-data bar goes at the top of the body
   const { mount } = await import("../public/js/portfolio.js?mock").finally(() => { g.setInterval = interval; });
   serve();
-  const p = visit("/portfolio?mock=1&wallet=" + A, mount); await sleep(60);
+  const p = visit("/portfolio?mock=1&wallet=" + A, mount);
+  for (let i = 0; i < 100 && !/sample data/.test(p.text()); i++) await sleep(20); // as soon as the page has drawn, however busy the machine is
   assert.match(p.text(), /off while this page shows sample data/, p.text());
 });

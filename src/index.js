@@ -1,7 +1,9 @@
-// opendex Worker: /api/* goes to the one Indexer Durable Object; everything else is static from public/.
+// opendex Worker: /api/* goes to the one Indexer Durable Object, or to free public sources while it has no live stream
+// (src/keyless.js); everything else is static from public/.
 export { Indexer } from "./indexer.js";
 import { metaJson, cleanMeta, readCapped } from "./chain.js";
 import { parseFilters } from "../public/js/filterspec.js";
+import * as keyless from "./keyless.js";
 
 const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MAX_BODY = 1_500_000; // 1 MB banner as base64 plus fields
@@ -13,9 +15,10 @@ const json = (v, status = 200, maxAge = 2) =>
   });
 const err = (status, error) => json({ error }, status);
 const indexer = (env) => env.INDEXER.get(env.INDEXER.idFromName("main"));
+const needsIndexer = (what) => async () => ({ status: 503, error: `${what} need the live indexer, which isn't running right now. Try again later.` });
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     // Cloudflare says here which scheme the visitor used; local dev has no such header. Wallets must never connect over plain http.
     if (req.headers.get("cf-visitor")?.includes('"http"')) return Response.redirect("https://" + url.host + url.pathname + url.search, 301);
@@ -24,8 +27,9 @@ export default {
     if (url.pathname.startsWith("/embed/")) return env.ASSETS.fetch(new Request(new URL("/embed", url), req));
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
     try {
-      return await api(req, env, url);
+      return await api(req, env, url, ctx);
     } catch (e) {
+      if (e instanceof keyless.Unavailable) return err(503, e.message);
       console.error("api", url.pathname, e.stack || e);
       return err(500, "Something went wrong on our side. Try again in a moment.");
     }
@@ -35,8 +39,16 @@ export default {
   },
 };
 
-async function api(req, env, url) {
+async function api(req, env, url, ctx) {
   const ix = indexer(env);
+  // The indexer's own answer while its stream is live, else the same shape from public sources. Either says which.
+  const read = async (name, args, fallback) => {
+    const { own, gap } = await ix.read(name, ...args);
+    if (!gap) return own && { ...own, source: "indexer" };
+    const r = fallback(gap);
+    ctx?.waitUntil(r.catch(() => {})); // its upstream calls are shared: a visitor who leaves mustn't cancel them
+    return r;
+  };
   const p = url.pathname.split("/").filter(Boolean).slice(1); // after "api"
   const q = url.searchParams;
   const ip = req.headers.get("cf-connecting-ip") || "unknown";
@@ -58,7 +70,7 @@ async function api(req, env, url) {
   if (req.method !== "GET") return err(405, "Method not allowed.");
 
   const mint = p[1];
-  if (p.length >= 2 && ["coin", "candles", "trades", "traders", "holders", "profile", "image", "meta", "signer"].includes(p[0]) && !MINT.test(mint)) return err(400, "That isn't a Solana address.");
+  if (["coin", "candles", "trades", "traders", "holders", "profile", "image", "meta", "signer"].includes(p[0]) && !MINT.test(mint)) return err(400, "That isn't a Solana address.");
   switch (p[0]) {
     case "health": return json(await ix.health(), 200, 1);
     case "coins": {
@@ -67,29 +79,37 @@ async function api(req, env, url) {
         const mints = mintsParam.split(",").map((m) => m.trim()).filter(Boolean);
         if (mints.length > 50) return err(400, "Send 50 addresses or fewer.");
         if (!mints.length || !mints.every((m) => MINT.test(m))) return err(400, "mints must be comma-separated Solana addresses.");
-        return json(await ix.list({ mints }));
+        return json(await read("list", [{ mints }], (gap) => keyless.list({ mints }, gap)));
       }
       const tab = ["trending", "new", "volume", "gainers", "graduating", "graduated"].includes(q.get("tab")) ? q.get("tab") : "trending";
       const window = ["m5", "h1", "h6", "h24"].includes(q.get("window")) ? q.get("window") : "h24";
       const limit = Math.min(100, Math.max(1, Number(q.get("limit")) || 50));
       const offset = Math.min(5000, Math.max(0, Number(q.get("offset")) || 0));
-      return json(await ix.list({ tab, window, limit, offset, filters: parseFilters(q) }));
+      const o = { tab, window, limit, offset, filters: parseFilters(q) };
+      return json(await read("list", [o], (gap) => keyless.list(o, gap)));
     }
     case "search": {
       if (await limited("search")) return err(429, "Too many searches. Wait a minute.");
-      return json(await ix.search(q.get("q")), 200, 5);
+      return json(await read("search", [q.get("q")], (gap) => keyless.search(q.get("q"), gap)), 200, 5);
     }
-    case "coin": { const r = await ix.coin(mint); return r ? json(r) : err(404, "We haven't seen this coin trade yet."); }
-    case "candles": return json(await ix.candles(mint, q.get("res") || "1m", q.get("from")), 200, 5);
+    case "coin": { const r = await read("coin", [mint], (gap) => keyless.coin(mint, gap)); return r ? json(r) : err(404, "We haven't seen this coin trade yet."); }
+    case "candles": {
+      const res = q.get("res") || "1m", from = q.get("from");
+      return json(await read("candles", [mint, res, from], () => keyless.candles(mint, res, from)), 200, 5);
+    }
     case "trades": {
       const maker = q.get("maker");
       if (maker && !MINT.test(maker)) return err(400, "maker must be a Solana address.");
-      return json(await ix.trades(mint, maker || null), 200, 2);
+      return json(await read("trades", [mint, maker || null], () => keyless.trades(mint, maker || null)), 200, 2);
     }
-    case "traders": { const r = await ix.traders(mint); return r ? json(r, 200, 5) : err(404, "We haven't seen this coin trade yet."); }
+    case "traders": {
+      const r = await read("traders", [mint], needsIndexer("Top traders"));
+      if (r?.error) return err(r.status, r.error);
+      return r ? json(r, 200, 5) : err(404, "We haven't seen this coin trade yet.");
+    }
     case "holders": {
       if (await limited("holders") || !holderOk(ip)) return err(429, "Too many tries. Wait a minute.");
-      const r = await ix.holders(mint);
+      const r = await read("holders", [mint], needsIndexer("Holders"));
       return r.error ? err(r.status, r.error) : json(r, 200, 60);
     }
     case "profile": {
@@ -102,7 +122,7 @@ async function api(req, env, url) {
       const r = await ix.profile(mint);
       return r ? json(r, 200, 10) : err(404, "No profile yet.");
     }
-    case "image": return image(mint, await ix.imageUrl(mint));
+    case "image": return image(mint, (await ix.imageUrl(mint)) || keyless.imageUrl(mint));
     case "meta": {
       if (await limited("meta")) return err(429, "Too many tries. Wait a minute.");
       const j = await metaJson(await ix.metaUri(mint));

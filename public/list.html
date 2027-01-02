@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Add your coin's profile free · opendex</title>
 <meta name="description" content="Every pump.fun and PumpSwap coin is already on opendex. Add its description, links and banner by signing a message with the creator's wallet, or any wallet holding 0.1% of the coin. No fee.">
-<meta name="theme-color" content="#0c0c0e">
+<meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0e10" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/icon.png" type="image/png" sizes="64x64">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13,56 +14,48 @@
 <meta property="og:description" content="Sign with the creator's wallet or as a holder of 0.1%. No fee, nobody to approve it.">
 <meta property="og:image" content="/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<script>try { var t = localStorage.getItem("opendex.theme"); if (t) document.documentElement.dataset.theme = t; if (localStorage.getItem("opendex.rail") === "off") document.documentElement.dataset.rail = "off"; } catch (e) {}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
-<script>try { if (localStorage.getItem("opendex.side") === "mini") document.documentElement.dataset.side = "mini"; } catch {}</script>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@300..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/shell.css">
+<link rel="stylesheet" href="/css/content.css">
 </head>
-<body class="app">
-<aside class="side" id="side"></aside>
-<div class="main">
+<body>
 <header class="top" id="top"></header>
-<main class="list-page" id="page">
-  <header>
-    <h1>Add your coin's profile, free.</h1>
+<main class="fm" id="page">
+  <header class="pg-h">
+    <h1>Add your coin's profile, free</h1>
     <p class="lede">Your coin is already listed: opendex lists every pump.fun and PumpSwap coin from its first trade. A profile adds a description, links and a banner. You sign it with the wallet that created the coin, or any wallet holding 0.1% of its supply, and that signature is the whole fee.</p>
   </header>
 
   <ol class="steps">
     <li class="step" id="s1">
       <h2>Paste the coin address</h2>
-      <label class="field"><span>Mint address</span>
+      <label class="field"><span class="lbl">Mint address</span>
         <input class="input" id="mint" placeholder="9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="text" aria-describedby="mintMsg">
       </label>
       <div id="coinBox" hidden></div>
       <p class="say bad" id="mintMsg" role="status" hidden></p>
     </li>
 
-    <li class="step off" id="s2">
-      <h2>Connect your wallet</h2>
-      <p>The creator's wallet, or any wallet holding at least 0.1% of the coin's supply. You sign a short text message. opendex never asks for a transaction, a fee or access to your coins.</p>
-      <div class="wallets" id="wallets"></div>
-      <div class="me" id="me" hidden></div>
-      <p class="say" id="walletMsg" role="status" hidden></p>
-    </li>
-
     <li class="step off" id="s3">
       <h2>Write the profile</h2>
       <p>Every field is optional. Empty fields are cleared.</p>
-      <label class="field"><span>Description <em class="num" id="count" style="font-style:normal">0 / 500</em></span>
+      <label class="field"><span class="lbl">Description <span class="num" id="count">0 / 500</span></span>
         <textarea class="input" id="description" rows="4" placeholder="What the coin is, in your words. Plain text, 500 characters at most." aria-describedby="h-description"></textarea>
         <small class="hint" id="h-description"></small>
       </label>
       <div class="row2">
-        <label class="field"><span>Website</span><input class="input" id="website" placeholder="https://yourcoin.xyz" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url" aria-describedby="h-website"><small class="hint" id="h-website"></small></label>
-        <label class="field"><span>X</span><input class="input" id="x" placeholder="https://x.com/yourcoin or @yourcoin" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url" aria-describedby="h-x"><small class="hint" id="h-x"></small></label>
+        <label class="field"><span class="lbl">Website</span><input class="input" id="website" placeholder="https://yourcoin.xyz" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url" aria-describedby="h-website"><small class="hint" id="h-website"></small></label>
+        <label class="field"><span class="lbl">X</span><input class="input" id="x" placeholder="https://x.com/yourcoin or @yourcoin" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url" aria-describedby="h-x"><small class="hint" id="h-x"></small></label>
       </div>
       <div class="row2">
-        <label class="field"><span>Telegram</span><input class="input" id="telegram" placeholder="https://t.me/yourcoin" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url" aria-describedby="h-telegram"><small class="hint" id="h-telegram"></small></label>
-        <label class="field"><span>Discord</span><input class="input" id="discord" placeholder="https://discord.gg/invite" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url" aria-describedby="h-discord"><small class="hint" id="h-discord"></small></label>
+        <label class="field"><span class="lbl">Telegram</span><input class="input" id="telegram" placeholder="https://t.me/yourcoin" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url" aria-describedby="h-telegram"><small class="hint" id="h-telegram"></small></label>
+        <label class="field"><span class="lbl">Discord</span><input class="input" id="discord" placeholder="https://discord.gg/invite" autocomplete="off" spellcheck="false" autocapitalize="off" inputmode="url" aria-describedby="h-discord"><small class="hint" id="h-discord"></small></label>
       </div>
       <div class="field">
-        <span>Banner</span>
+        <span class="lbl">Banner</span>
         <div class="drop" id="drop">
           <img id="bannerThumb" alt="" width="96" height="32" hidden>
           <div class="info" id="bannerInfo"><b>No banner</b>PNG, JPEG or WebP, 1 MB at most. 3:1 fits best, like 1500 × 500.</div>
@@ -74,21 +67,31 @@
       </div>
     </li>
 
-    <li class="step off" id="s4">
-      <h2>Sign and publish</h2>
-      <p>Your wallet shows the exact text before you sign. It's free and it can't move your coins.</p>
-      <button class="btn" id="signBtn" type="button" disabled>Sign and publish</button>
-      <small class="hint" id="signWhy"></small>
-      <div id="result" role="status"></div>
+    <li class="step">
+      <h2>Sign with your wallet</h2>
+      <div class="part off" id="s2">
+        <p>Use the creator's wallet, or any wallet holding at least 0.1% of the coin's supply. You sign a short text message. opendex never asks for a transaction, a fee or access to your coins.</p>
+        <div class="wallets" id="wallets"></div>
+        <div class="me" id="me" hidden></div>
+        <p class="say" id="walletMsg" role="status" hidden></p>
+      </div>
+      <div class="part off" id="s4">
+        <p>Your wallet shows the exact text before you sign. It's free and it can't move your coins.</p>
+        <div class="sign">
+          <button class="btn" id="signBtn" type="button" disabled>Sign and publish</button>
+          <small class="hint" id="signWhy"></small>
+        </div>
+        <div id="result" role="status"></div>
+      </div>
     </li>
   </ol>
 
   <aside class="preview" id="preview" hidden>
-    <h2>How it shows on the coin page</h2>
+    <h2 class="lbl">How it shows on the coin page</h2>
     <div class="pv" id="pv"></div>
   </aside>
 </main>
-</div>
+<nav class="tabbar" id="tabbar" aria-label="Main"></nav>
 <script type="module" src="/js/list.js"></script>
 </body>
 </html>

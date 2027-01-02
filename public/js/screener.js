@@ -1,35 +1,49 @@
-// The screener: trending strip, tabs, rank, window and filters (all in the URL), and one dense table that refreshes every
-// 5 seconds in place. The pointer over the table pauses it, the way GMGN does, so a row never moves under a click.
-import { site, api, $, $$, el, avatar, price, usd, count, pct, age, when, every, icon, serverNow, symbolOf, nameOf, venue, sparkline, starBtn, watch,
-  WINS, WIN_LABEL, dropdown } from "./common.js";
+// The lists: the list names as the heading, one sentence on how this list is ordered, filters, and one calm table that
+// refreshes every 5 seconds in place and holds still under the pointer. A coin opens beside it (app.js), and this list
+// stays mounted behind: narrower, still live, with the open coin marked.
+import { site, api, $, $$, el, avatar, price, usd, count, pct, age, when, every, icon, serverNow, symbolOf, nameOf, onCurve, ring, sparkline, starBtn, watch,
+  WINS, WIN_LABEL, dropdown, popMenu } from "./common.js";
 import { GROUPS, RANGES, FLAGS, CHOICES, WORDS, QUICK, isOn, describe, fmtIn, parseFilters, filterQuery, countFilters } from "./filterspec.js";
 
-const TABS = [["trending", "/app", "flame", "Trending"], ["new", "/new", "sprout", "New"], ["graduating", "/graduating", "gauge", "Graduating"],
-  ["graduated", "/graduated", "cap", "Graduated"], ["gainers", "/gainers", "trend", "Gainers"], ["watchlist", "/watchlist", "star", "Watchlist"]];
+const TABS = [["trending", "/app", "Trending"], ["new", "/new", "New"], ["graduating", "/graduating", "Graduating"],
+  ["graduated", "/graduated", "Graduated"], ["gainers", "/gainers", "Gainers"], ["watchlist", "/watchlist", "Watchlist"]];
 const TITLE = { trending: "Trending", new: "New coins", graduating: "Graduating", graduated: "Graduated", gainers: "Gainers", watchlist: "Watchlist" };
 const INTRO = {
-  trending: ["Every pump.fun and PumpSwap coin is listed free from its first trade. Trending is a public formula over the last hour, with no paid spots. ", ["How it works", "/rules#trending"]],
-  volume: [`Most volume traded in the window you pick, across every coin ${site.name} tracks.`],
-  new: ["Newest coins first, from the moment they trade."],
-  graduating: ["Coins on their pump.fun bonding curve that traded in the last hour, closest to graduating first."],
-  graduated: ["Coins that filled their bonding curve and moved to a PumpSwap pool, newest graduation first."],
-  gainers: ["Biggest price rise in the window you pick, among coins that clear the trending bar. ", ["The bar", "/rules#trending"]],
-  watchlist: ["Coins you starred. The list is saved only in this browser."],
+  trending: ["Ranked by one public formula over the last hour. Nobody can pay for a spot. ", ["How it works", "/rules#trending"]],
+  volume: ["Most traded in the window you pick."],
+  new: ["Newest first, from the moment they trade."],
+  graduating: ["On the pump.fun bonding curve, closest to graduating first."],
+  graduated: ["Moved from the bonding curve to a PumpSwap pool, newest first."],
+  gainers: ["Biggest rise in the window you pick, among coins that clear the Trending bar. ", ["The bar", "/rules#trending"]],
+  watchlist: ["Coins you starred. Saved only in this browser."],
 };
-const COLS = [["rank", "#"], ["tok", "Token"], ["price", "Price"], ["age", "Age"], ["txns", "Txns"], ["vol", "Volume"], ["makers", "Makers"], ["top10", "Top 10"], ["bots", "Bots"],
-  ["m5", "5M"], ["h1", "1H"], ["h6", "6H"], ["h24", "24H"], ["liq", "Liquidity"], ["mcap", "Mcap"], ["spark", "Last 24H"],
-  ["av", ""], ["meta", ""]]; // the last two only show on phones, where a row becomes two lines
+// "chg" is the change over the window picked; the single-window columns are extras
+const COLS = [["rank", "#"], ["tok", "Coin"], ["price", "Price"], ["chg", ""], ["age", "Age"], ["txns", "Trades"], ["vol", "Volume"], ["makers", "Traders"], ["top10", "Top 10"], ["bots", "Bots"],
+  ["m5", "5M"], ["h1", "1H"], ["h6", "6H"], ["h24", "24H"], ["liq", "Liquidity"], ["mcap", "Market cap"], ["spark", "24 hours"], ["note", ""],
+  ["av", ""], ["meta", ""]]; // the last two only show on phones and in the rail, where a row becomes its own small layout
+const EXTRA = [["txns", "Trades"], ["makers", "Traders"], ["top10", "Top 10 holders"], ["bots", "Bot volume"], ["m5", "5 minute change"], ["h1", "1 hour change"], ["h6", "6 hour change"], ["h24", "24 hour change"], ["spark", "24 hour line"]];
+const COLKEY = "opendex.cols";
+const readCols = () => { try { const a = JSON.parse(localStorage.getItem(COLKEY) || "[]"); return Array.isArray(a) ? a.filter((k) => k === "compact" || EXTRA.some(([x]) => x === k)) : []; } catch { return []; } };
 // why a row is marked as a likely fake (same rules as /rules#fakes)
-const SUS = { seeded: "Pool seeded with most of the supply", dust: "Heavy volume on tiny liquidity", wash: "Most trades come from a few wallets", copy: "A coin with more liquidity has this ticker",
-  holders: "Top 10 holders own over 40% of the supply", churn: "Most volume is wallets buying and selling the same amount" };
+const SUS = { seeded: "Pool seeded with most of the supply", dust: "Heavy volume on tiny liquidity", wash: "Most trades come from a few wallets", copy: "A bigger coin has this ticker",
+  holders: "Top 10 hold over 40%", churn: "Mostly wallets trading with themselves" };
 const TIPS = { txns: "Buys and sells in the window", vol: "USD traded in the window", makers: "Wallets that traded in the window. Counted only for windows the indexer has watched in full; otherwise –.",
   top10: "Share of the supply the 10 biggest wallets hold, leaving out the curve and pool. – until it has been read", bots: "Share of volume from wallets trading back and forth with themselves. – until a coin has traded 100 SOL",
-  liq: "SOL in the curve or pool, both sides, in USD", age: "Time since the coin was created", spark: "Hourly price over the last 24 hours" };
+  liq: "SOL in the curve or pool, both sides, in USD", age: "Time since the coin was created", spark: "Hourly price over the last 24 hours", chg: "Price change over the window picked" };
+/** The one thing worth saying about a coin in a list, most serious first. Nothing when there is nothing to say. */
+function noteOf(c) {
+  const p = (n) => Math.round(n) + "%";
+  if (c.suspect?.length) return SUS[c.suspect[0]] || "Likely fake";
+  if (c.devPct >= 10) return "Creator holds " + p(c.devPct);
+  if (c.top10Pct > 25) return "Top 10 hold " + p(c.top10Pct);
+  if (c.botPct > 20) return p(c.botPct) + " bot volume";
+  if (c.sniperPct >= 10) return "Snipers hold " + p(c.sniperPct);
+  return "";
+}
 const PAGE = 50;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-let stripCache = null; // the strip draws at once when the screener mounts again
 
-export function mount(root, { tab, signal }) {
+export function mount(root, { tab, signal, behind }) {
   const q = new URLSearchParams(location.search);
   const isWatch = tab === "watchlist";
   let win = WINS.includes(q.get("w")) ? q.get("w") : "h1";
@@ -41,13 +55,13 @@ export function mount(root, { tab, signal }) {
   const f = parseFilters(q);
   if (!countFilters(f).all && !isWatch) { try { Object.assign(f, parseFilters(new URLSearchParams(localStorage.getItem(SAVE) || ""))); } catch {} }
   let pages = 1, total = 0, hiddenN = 0, first = true, gen = 0, paused = false, pending = false, last = [];
+  let active = !behind, url = "", openMint = null, curMint = null, source = null, needsIndexer = false; // behind: mounted behind a coin, so the address bar isn't this list's
+  let cols = readCols();
   const rows = new Map(), ranks = new Map();
 
-  document.title = `${TITLE[tab]} · ${site.name}`;
+  if (active) document.title = `${TITLE[tab]} · ${site.name}`;
 
   // ---------- page ----------
-  const strip = el("div", { class: "strip", "aria-label": "Trending coins" },
-    el("span", { class: "strip-l", html: icon("flame", 14) + "Trending" }), el("ol"));
   const intro = el("p");
   const tabsEl = el("nav", { class: "tabs", "aria-label": "Lists" });
   const winSeg = el("div", { class: "seg", role: "group", "aria-label": "Time window" },
@@ -58,6 +72,7 @@ export function mount(root, { tab, signal }) {
   const chips = el("div", { class: "f-chips", role: "group", "aria-label": "Quick filters" }), found = el("p", { class: "f-found", role: "status" });
   const fPanel = filterPanel();
   const fWrap = isWatch ? null : el("div", { class: "f-wrap" }, fBtn, fPanel);
+  const colsDd = popMenu(el("button", { class: "f-btn cols-btn", type: "button", html: icon("cols", 14) + "Columns" }), "Columns", colItems, signal);
   const table = el("table", { class: "tbl", "data-w": win });
   const thead = el("thead", {}, el("tr", {}, COLS.map(([k, label]) => th(k, label))));
   const tbody = el("tbody");
@@ -66,16 +81,33 @@ export function mount(root, { tab, signal }) {
   const more = el("button", { class: "btn ghost", type: "button", text: `Show ${PAGE} more`, onclick: () => { pages++; more.disabled = true; load(true).finally(() => (more.disabled = false)); } });
   const moreRow = el("div", { class: "more-row", hidden: true }, more);
   const fakeNote = el("p", { class: "fake-note", hidden: true });
+  const foot = el("p", { class: "scr-foot" });
+  // beside an open coin the list is a rail: its name leads back to the full list, and it can be folded away
+  const railBack = el("a", { class: "rail-back", html: icon("back", 16) }, el("span", { text: TITLE[tab] }));
+  const rail = el("div", { class: "rail-head" }, railBack,
+    el("button", { class: "icon-btn", type: "button", "aria-label": "Fold the list away", title: "Fold the list away  [", html: icon("collapse", 18), onclick: () => dispatchEvent(new Event("opendex:rail")) }));
 
-  root.append(strip, el("section", { class: "scr" },
-    el("h1", { class: "sr", text: TITLE[tab] }),
-    el("div", { class: "scr-intro" }, intro, fakeNote),
-    el("div", { class: "bar" }, tabsEl, el("div", { class: "bar-r" }, pausedEl, rankDd, winSeg)), isWatch ? null : el("div", { class: "f-bar" }, fWrap, chips, found),
-    el("div", { class: "tbl-wrap" }, table), line, moreRow));
+  root.append(el("section", { class: "scr" }, rail,
+    el("div", { class: "scr-head" }, el("h1", { class: "sr", text: TITLE[tab] }), tabsEl, el("div", { class: "bar-r" }, pausedEl, rankDd, winSeg)),
+    el("div", { class: "scr-sub" }, intro, fakeNote),
+    el("div", { class: "f-bar" }, fWrap, chips, found, colsDd),
+    el("div", { class: "tbl-wrap" }, table), line, moreRow, foot));
+
+  function colItems() {
+    const item = (k, label) => el("button", { type: "button", role: "menuitemcheckbox", tabindex: "-1", "aria-checked": String(cols.includes(k)), "data-stay": "",
+      onclick: (e) => { cols = cols.includes(k) ? cols.filter((x) => x !== k) : [...cols, k]; try { localStorage.setItem(COLKEY, JSON.stringify(cols)); } catch {} e.currentTarget.setAttribute("aria-checked", String(cols.includes(k))); applyCols(); } },
+      el("span", { text: label }), el("span", { html: icon("check", 15, 2) }));
+    return [el("p", { class: "m-h", text: "Add columns" }), ...EXTRA.map(([k, label]) => item(k, label)), el("hr"), item("compact", "Compact rows")];
+  }
+  function applyCols() {
+    for (const [k] of EXTRA) table.classList.toggle("x-" + k, cols.includes(k));
+    table.classList.toggle("compact", cols.includes("compact"));
+  }
+  applyCols();
 
   function th(k, label) {
-    if (!VAL[k]) return el("th", { class: "c-" + k, scope: "col", title: TIPS[k] || null, text: label });
-    const b = el("button", { type: "button", title: TIPS[k] ? TIPS[k] + ". Click to sort." : "Click to sort" }, label);
+    if (!VAL[k]) return el("th", { class: "c-" + k, scope: "col", title: TIPS[k] || null }, label ? el("span", { text: label }) : k === "note" ? el("span", { class: "sr", text: "Note" }) : null);
+    const b = el("button", { type: "button", title: TIPS[k] ? TIPS[k] + ". Click to sort." : "Click to sort" }, el("span", { text: label }));
     b.addEventListener("click", () => {
       if (sort !== k) { sort = k; dir = k === "age" ? "asc" : "desc"; }
       else if (dir === (k === "age" ? "asc" : "desc")) dir = dir === "asc" ? "desc" : "asc";
@@ -97,13 +129,16 @@ export function mount(root, { tab, signal }) {
     if (rank === "volume") u.set("rank", "volume");
     if (sort) { u.set("sort", sort); u.set("dir", dir); }
     const s = u.toString();
-    history.replaceState(null, "", location.pathname + (s ? "?" + s : ""));
+    url = TABS.find(([k]) => k === tab)[1] + (s ? "?" + s : "");
+    if (active) history.replaceState(null, "", url);
+    railBack.href = url;
     if (!isWatch) try { localStorage.setItem(SAVE, filterQuery(f).toString()); } catch {}
     const tq = win !== "h1" ? "?w=" + win : ""; // the window carries across lists; filters stay with their own list
-    tabsEl.replaceChildren(...TABS.map(([k, href, ico, label]) => el("a", { href: href + (k !== "watchlist" ? tq : ""), "aria-current": k === tab ? "page" : null, html: icon(ico, 15) },
+    tabsEl.replaceChildren(...TABS.map(([k, href, label]) => el("a", { href: href + (k !== "watchlist" ? tq : ""), "aria-current": k === tab ? "page" : null },
       label, k === "watchlist" && watch.list().length ? el("span", { class: "n", text: String(watch.list().length) }) : null)));
     $$("button", winSeg).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.w === win)));
     table.dataset.w = win;
+    $(".c-chg span", thead).textContent = WIN_LABEL[win];
     for (const t of $$("th", thead)) {
       const k = t.className.slice(2);
       if (sort === k) t.setAttribute("aria-sort", dir === "asc" ? "ascending" : "descending"); else t.removeAttribute("aria-sort");
@@ -136,7 +171,7 @@ export function mount(root, { tab, signal }) {
     chips.replaceChildren(
       ...describe(f, WIN_LABEL[win], tab).map((d) => chip(d.text, true, "Remove this filter", () => d.keys.forEach((k) => delete f[k]))),
       ...QUICK[tab].map((x) => chip(x.label, isOn(f, x), x.tip, () => { if (isOn(f, x)) for (const k of Object.keys(x.set)) delete f[k]; else Object.assign(f, x.set); })),
-      ...(activeFilters() - (f.suspect ? 1 : 0) > 1 ? [el("button", { class: "f-all", type: "button", text: "Clear all", onclick: () => { const s = f.suspect; clearFilters(); if (s) f.suspect = s; reset(); } })] : []));
+      ...(activeFilters() - (f.suspect ? 1 : 0) > 1 ? [el("button", { type: "button", text: "Clear all", onclick: () => { const s = f.suspect; clearFilters(); if (s) f.suspect = s; reset(); } })] : []));
   }
   function filterPanel() {
     let group = GROUPS[0][0];
@@ -249,20 +284,20 @@ export function mount(root, { tab, signal }) {
     const r = { c: {}, ctl: new AbortController() };
     for (const [k] of COLS) r.c[k] = el("td", { class: "c-" + k });
     r.rk = el("span");
-    r.c.rank.append(el("div", { class: "rank-in" }, starBtn(c.mint, r.ctl.signal), r.rk));
+    r.c.rank.append(el("div", { class: "rank-in" }, r.rk, starBtn(c.mint, r.ctl.signal)));
     r.av = el("span", { class: "av-slot" });
     r.sym = el("b", { class: "sym" });
     r.nm = el("span", { class: "nm" });
     r.sig = el("span", { class: "sig", html: icon("badge", 14), hidden: true }, el("span", { class: "sr", text: "Signed profile" }));
-    r.sus = el("span", { class: "sus-ic", html: icon("alert", 13), hidden: true });
     r.ven = el("span", { class: "ven-slot" });
     r.mAge = el("span", { class: "m-age ago" }); // phones show the age here, next to the name
-    r.c.tok.append(el("div", { class: "tok" }, r.av, el("a", { class: "rl names", href: "/t/" + c.mint }, r.sym, r.nm), r.sig, r.sus, r.ven, r.mAge));
+    r.score = el("i", { class: "score", hidden: true }); // the line under the row: how it got its place
+    r.c.tok.append(el("div", { class: "tok" }, r.av, el("a", { class: "rl names", href: "/t/" + c.mint }, r.sym, r.nm), r.sig, r.ven, r.mAge), r.score);
     r.px = el("span", { class: "px" });
     r.c.price.append(r.px);
     r.age = el("span", { class: "ago" });
     r.c.age.append(r.age);
-    r.tr = el("tr", { "data-mint": c.mint }, Object.values(r.c));
+    r.tr = el("tr", { "data-mint": c.mint, class: c.mint === openMint ? "open" : null }, Object.values(r.c));
     return r;
   }
   const drop = (m) => { const r = rows.get(m); if (!r) return; r.ctl.abort(); r.tr.remove(); rows.delete(m); };
@@ -286,11 +321,13 @@ export function mount(root, { tab, signal }) {
     r.c.tok.title = `${symbolOf(c)} ${nameOf(c)}`.trim(); // the full name when the cell cuts it short
     r.sig.hidden = !c.profile;
     const why = (c.suspect || []).map((k) => SUS[k] || k).join(". ");
-    r.sus.hidden = !why;
-    r.sus.title = why ? "Likely fake: " + why : "";
     r.tr.classList.toggle("sus", !!why);
+    const nt = noteOf(c);
+    set(r.c.note, nt);
+    r.c.note.title = why ? "Likely fake: " + why + "." : nt ? nt + ". Open the coin for the full audit." : "";
     const vk = `${c.source}${c.complete}${c.curvePct == null ? "" : Math.floor(c.curvePct)}`;
-    if (vk !== L.vk) r.ven.replaceChildren(venue(c));
+    // on the curve: how far along it is; a graduated coin needs no mark
+    if (vk !== L.vk) r.ven.replaceChildren(...(onCurve(c) ? [el("span", { class: "ven", title: c.curvePct == null ? "On the pump.fun bonding curve" : `On the pump.fun bonding curve, ${c.curvePct.toFixed(1)}% sold`, html: ring(c.curvePct, 13) }, c.curvePct == null ? "" : Math.floor(c.curvePct) + "%")] : []));
     if (c.createdAt) { r.age.dataset.t = c.createdAt; r.age.title = when(c.createdAt); } // the 1s ticker in common.js keeps it current
     else { delete r.age.dataset.t; r.age.title = `Created before ${site.name} started watching`; }
     set(r.age, c.createdAt ? age(serverNow() - c.createdAt) : "–");
@@ -304,8 +341,8 @@ export function mount(root, { tab, signal }) {
     const mk = c.makers?.[win];
     set(r.c.makers, mk == null ? "–" : count(mk));
     r.c.makers.title = mk == null ? "Not counted: the indexer hasn't watched this whole window" : "";
-    for (const w of WINS) {
-      const [txt, cls] = pct(c.change?.[w]);
+    for (const w of [...WINS, "chg"]) {
+      const [txt, cls] = pct(c.change?.[w === "chg" ? win : w]);
       set(r.c[w], txt || "–");
       r.c[w].className = `c-${w} ${cls}`;
       r.c[w].title = txt ? "" : "No price from before this window";
@@ -346,6 +383,7 @@ export function mount(root, { tab, signal }) {
       if (tbody.children[i] !== r.tr) tbody.insertBefore(r.tr, tbody.children[i] || null);
       set(r.rk, ranks.get(c.mint) ?? i + 1);
     });
+    drawScores(list);
     const keep = new Set(coins.map((c) => c.mint));
     for (const m of [...rows.keys()]) if (!keep.has(m)) drop(m);
     if (before) for (const tr of tbody.children) {
@@ -353,8 +391,23 @@ export function mount(root, { tab, signal }) {
       if (was == null) tr.classList.add("fresh");
       else if (Math.abs(was - now) > 1) tr.animate([{ transform: `translateY(${was - now}px)` }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.7,.2,1)" });
     }
-    table.classList.toggle("no-makers", !coins.some((c) => c.makers?.[win] != null));
     first = false;
+  }
+
+  // The line under each row is the number the list is ordered by, against the top of the list. Only while that order is showing.
+  function drawScores(list) {
+    const by = sort ? null : tab === "trending" ? (rank === "volume" ? [(c) => c.vol?.[win], (c, v) => `${usd(v)} traded in this window`] : [(c) => c.score, (c, v) => `Trending score ${count(v)}: the square root of the last hour's volume, times its trades`])
+      : tab === "gainers" ? [(c) => c.change?.[win], (c, v) => `Up ${pct(v)[0].slice(1)} in this window`] : tab === "graduating" ? [(c) => c.curvePct, (c, v) => `${v.toFixed(1)}% of the bonding curve sold`, 100] : null;
+    const top = by && (by[2] || Math.max(0, ...list.map((c) => by[0](c) || 0)));
+    for (const c of list) {
+      const r = rows.get(c.mint), v = by ? by[0](c) : null;
+      r.score.hidden = !(top > 0 && v > 0);
+      if (r.score.hidden) continue;
+      const share = Math.max(0.015, Math.min(1, v / top));
+      r.score.style.setProperty("--s", (share * 100).toFixed(1) + "%");
+      r.score.style.setProperty("--sn", share.toFixed(3));
+      r.score.title = by[1](c, v) + (by[2] ? "." : `. ${Math.round((v / top) * 100)}% of the top of this list.`);
+    }
   }
 
   function skeleton() {
@@ -387,6 +440,7 @@ export function mount(root, { tab, signal }) {
   }
 
   async function load(force) {
+    if (!force && !first && !root.getClientRects().length) return; // hidden behind a coin: no reason to keep asking. The first rows still load, so the keys have a list to walk
     if (paused && !force && !first) { pending = true; return; } // the pause never holds back the first rows
     pending = false;
     const my = gen;
@@ -405,12 +459,15 @@ export function mount(root, { tab, signal }) {
         const some = activeFilters() - (f.suspect ? 1 : 0) > 0 && res[0].of != null;
         found.replaceChildren(...(some ? [el("b", { text: count(total) }), ` of ${count(res[0].of)} coins`] : []));
         hiddenN = res[0].hidden || 0;
+        source = res[0].source || null;
+        needsIndexer = !!res[0].needsIndexer;
       }
       if (signal.aborted) return;
       if (my !== gen || (paused && !force && !first)) { pending = true; return; }
       ranks.clear();
       coins.forEach((c, i) => ranks.set(c.mint, i + 1));
       render(coins, true);
+      mark();
       moreRow.hidden = isWatch || coins.length >= total || pages * PAGE >= 5000;
       line.hidden = coins.length > 0;
       noteFakes();
@@ -426,15 +483,18 @@ export function mount(root, { tab, signal }) {
   function noteFakes() {
     const show = (on) => (e) => { e.preventDefault(); if (on) f.suspect = true; else delete f.suspect; reset(); };
     const how = el("a", { href: "/rules#fakes", text: "How we tell" });
-    if (f.suspect) fakeNote.replaceChildren("Showing likely fakes, marked ", el("span", { class: "sus-ic", html: icon("alert", 12) }), ". ", el("a", { href: "#", text: "Hide them", onclick: show(false) }), " · ", how);
-    else if (hiddenN) fakeNote.replaceChildren(`${count(hiddenN)} likely fake${hiddenN > 1 ? "s" : ""} hidden. `, el("a", { href: "#", text: "Show them", onclick: show(true) }), " · ", how);
+    how.style.marginLeft = "10px";
+    if (f.suspect) fakeNote.replaceChildren("Showing likely fakes, marked ", el("span", { class: "sus-ic", html: icon("alert", 12) }), ". ", el("a", { href: "#", text: "Hide them", onclick: show(false) }), " ", how);
+    else if (hiddenN) fakeNote.replaceChildren(`${count(hiddenN)} likely fake${hiddenN > 1 ? "s" : ""} hidden. `, el("a", { href: "#", text: "Show them", onclick: show(true) }), " ", how);
     fakeNote.hidden = isWatch || !(f.suspect || hiddenN);
   }
 
   function emptyLine() {
+    // no free source says how far along a bonding curve is: this list exists only while the site reads the chain itself
+    if (needsIndexer) return line.replaceChildren(`This list needs ${site.name}'s own indexer, which is off right now. The other lists are running on public data.`);
     if (activeFilters()) return line.replaceChildren("No coins match these filters. ", el("a", { href: location.pathname, text: "Clear filters", onclick: (e) => { e.preventDefault(); clearFilters(); reset(); } }));
     if (!isWatch) api("/api/health").then((h) => { // an indexer that just started has an empty hour behind it
-      if (signal.aborted || last.length || activeFilters() || !(h.resting || h.error || h.makersWindow < 600)) return;
+      if (signal.aborted || last.length || activeFilters() || h.source === "jupiter" || !(h.resting || h.error || h.makersWindow < 600)) return;
       line.textContent = h.resting === "limit" ? "Live data is paused until midnight UTC. Today's data limit is used up." : h.error && !h.connected ? "Live data is off right now: the data provider is refusing our connection. Coins come back when it reconnects." : "The indexer just woke up. Coins show here as they trade, usually within a minute or two.";
     }, () => {});
     line.replaceChildren(...({
@@ -454,44 +514,60 @@ export function mount(root, { tab, signal }) {
     pausedEl.classList.toggle("on", on);
     if (!on && pending) load();
   };
-  tbody.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && !first) hold(true); });
+  tbody.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && !first && active) hold(true); }); // as a rail it keeps moving: its "Paused" would be out of sight
   tbody.addEventListener("pointerleave", () => hold(tbody.matches(":has(:focus-visible)")));
-  tbody.addEventListener("focusin", () => { if (tbody.matches(":has(:focus-visible)")) hold(true); });
+  tbody.addEventListener("focusin", () => { if (active && tbody.matches(":has(:focus-visible)")) hold(true); });
   tbody.addEventListener("focusout", (e) => { if (!tbody.contains(e.relatedTarget) && !tbody.matches(":hover")) hold(false); });
 
   if (isWatch) watch.on(() => { sync(); load(true); }, signal);
   else watch.on(() => sync(), signal);
 
-  // ---------- trending strip ----------
-  const stripList = $("ol", strip);
-  const drawStrip = (coins) => stripList.replaceChildren(...coins.map((c, i) => {
-    const [t, cls] = pct(c.change?.h1);
-    return el("li", {}, el("a", { href: "/t/" + c.mint, title: `${symbolOf(c)} ${nameOf(c)}`.trim() },
-      el("span", { class: "rk", text: "#" + (i + 1) }), avatar(c), el("b", { text: symbolOf(c) }), el("span", { class: cls, text: t || "–" })));
-  }));
-  if (stripCache) drawStrip(stripCache);
-  else stripList.replaceChildren(...Array.from({ length: 10 }, () => el("li", { class: "sk", "aria-hidden": "true" })));
-  stripList.addEventListener("wheel", (e) => { // a mouse wheel scrolls the strip sideways
-    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && stripList.scrollWidth > stripList.clientWidth) { stripList.scrollLeft += e.deltaY; e.preventDefault(); }
-  }, { passive: false, signal });
-  every(15000, async () => {
+  // ---------- the open coin, and the row the keys are on ----------
+  function mark() {
+    for (const tr of tbody.children) { tr.classList.toggle("open", tr.dataset.mint === openMint); tr.classList.toggle("cur", tr.dataset.mint === curMint); }
+  }
+  const order = () => [...tbody.children].map((tr) => tr.dataset.mint).filter(Boolean);
+
+  // ---------- where the numbers come from, said once under the list ----------
+  every(30000, async () => {
     try {
-      const { coins } = await api("/api/coins?tab=trending&window=h1&limit=20");
-      stripCache = coins;
-      drawStrip(coins);
-    } catch { if (!stripCache) stripList.replaceChildren(); }
+      const h = await api("/api/health");
+      const keyless = (source || h.source) === "jupiter";
+      foot.replaceChildren(...(keyless ? ["Prices and volumes from Jupiter's public data while this site's own indexer is off. Ranked and filtered by the same ", el("a", { class: "lnk", href: "/rules", text: "rules" }), "."]
+        : h.connected ? ["Read straight from the chain: ", el("b", { text: count(h.tradesPerMin) }), " trades a minute", h.lagSec == null ? "" : `, ${age(h.lagSec)} behind`, "."]
+        : [h.resting === "limit" ? "Live data is paused until midnight UTC." : h.resting ? "The indexer is waking up." : h.error ? "Live data is off right now." : "The indexer is reconnecting."]));
+    } catch { foot.replaceChildren(); }
   }, signal);
 
   skeleton();
   sync();
   every(5000, () => load(), signal);
+
+  return {
+    /** this list's own address, with its filters */
+    url: () => url,
+    show() { active = true; openMint = null; mark(); document.title = `${TITLE[tab]} · ${site.name}`; sync(); load(true); },
+    hide() { active = false; hold(false); colsDd.close(); fPanel.hidden = true; fBtn.setAttribute("aria-expanded", "false"); }, // nothing stays open where it can't be seen
+    /** the coin open beside the list */
+    select(mint) { openMint = curMint = mint; mark(); requestAnimationFrame(() => $("tr.open", tbody)?.scrollIntoView({ block: "nearest" })); },
+    /** moves the key cursor one row and returns its coin */
+    step(d) {
+      const list = order(), i = list.indexOf(curMint), to = list[i < 0 ? (d > 0 ? 0 : list.length - 1) : Math.max(0, Math.min(list.length - 1, i + d))];
+      if (!to) return null;
+      curMint = to;
+      mark();
+      $("tr.cur", tbody)?.scrollIntoView({ block: "nearest" });
+      return to === list[i] ? null : to;
+    },
+    cursor: () => curMint,
+  };
 }
 
 // sort values per column; nulls always sort last
 const VAL = {
   price: (c) => c.priceUsd, age: (c) => (c.createdAt ? serverNow() - c.createdAt : null),
   txns: (c, w) => (c.txns?.[w] ? c.txns[w].buys + c.txns[w].sells : null), vol: (c, w) => c.vol?.[w], makers: (c, w) => c.makers?.[w], top10: (c) => c.top10Pct, bots: (c) => c.botPct,
-  m5: (c) => c.change?.m5, h1: (c) => c.change?.h1, h6: (c) => c.change?.h6, h24: (c) => c.change?.h24, liq: (c) => c.liqUsd, mcap: (c) => c.mcapUsd,
+  chg: (c, w) => c.change?.[w], m5: (c) => c.change?.m5, h1: (c) => c.change?.h1, h6: (c) => c.change?.h6, h24: (c) => c.change?.h24, liq: (c) => c.liqUsd, mcap: (c) => c.mcapUsd,
 };
 
 

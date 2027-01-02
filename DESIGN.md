@@ -1,139 +1,118 @@
-# opendex UI design
+# opendex UI design, version 2 ("the open list")
 
-The owner asked for DexScreener's layout and behaviour, copied, with our own name, mark and accent. This file is the
-system the front end in `public/` follows. It overrides the launch kit's defaults where the owner said otherwise (listed
-at the end).
+Redesigned on 2027-01-01 at the owner's request: unique, professional, new, seamless, very minimal. Version 1 (a copy of
+DexScreener's layout, 2026-12-07) is in git history. This file is the system every page in `public/` follows.
+
+## The idea in one paragraph
+Every other DEX is a dense dark terminal: a sidebar, a wall of columns, and a separate page for each coin. opendex is one
+calm list that you never leave. A coin opens **beside** the list, the list stays live and keeps its place, and the arrow keys
+walk through coins. There is no sidebar. The only lines on the page are the ones that mean something: under each Trending
+row, a line whose length is that coin's score, so you can see why it ranks where it does. It works in daylight and at night.
+
+## What is new here (and what research said nobody does)
+From a study of 14 rival products on 2027-01-01.
+1. **Open in place.** List and coin side by side, same live list, no page change. Esc closes, ↑ ↓ or J K move.
+2. **Why it ranks.** The score line under each row, and the formula with this coin's own numbers on its page.
+3. **Plain words.** One short note per row only when something deserves it ("Top 10 hold 36%"). Empty is good news.
+4. **Calm by default.** Seven columns, not fourteen. A Columns menu brings back the rest, and a Compact switch the density.
+5. **Keyboard.** Ctrl K or / opens one box that searches coins, jumps to pages and runs actions.
+6. **Light and dark**, following the system, with a switch.
 
 ## References and what we take from each
-
-| Reference | Seen how | What we take |
-|---|---|---|
-| DexScreener | owner's brief (its site blocks automated browsers) | The whole shell: slim left sidebar that collapses to icons, search with `/`, trending strip on the screener. The screener table: rank, token, price, age, txns, volume, makers, 5m/1h/6h/24h, liquidity, mcap; sortable headers; filters kept in the URL. The pair page: chart left, info panel right (price USD and SOL boxes, liquidity/mcap/FDV boxes, window tabs, txns/volume/makers split rows with a buy/sell bar, pair info rows with copy buttons), transactions table with a maker filter under the chart. Watchlist without an account. Multicharts. Compact list rows on phones. |
-| GMGN | screenshots 2026-12-07 (token page, trending table, Trenches) | Pause the live feed while the pointer is over a list, and say it is paused. Tab row under the chart (Trades, Top traders, Holders). Price/MCap and USD/SOL toggles on the chart. Trade markers on candles, dev trades marked. Three live columns (Trenches). |
-| Jupiter | screenshots 2026-12-07 (token page, trades tab, Pulse list) | Subscript-zero prices (`$0.0₄36`). A 24h sparkline column on wide screens. Star at the start of the row. Trades filter row (type, size). Copy and share icons in the token header. |
-| Axiom Pulse | docs (research/screener-features.md) | New / Final stretch / Migrated as three columns. Curve progress drawn as a ring around the coin image. |
-| pump.fun | owner's brief, 2026-12-08 (coin page) | Market cap as the coin's headline number. Bonding curve progress with the SOL in the curve. The creator's description and links on the coin page, and how long ago it was created. |
+| Reference | What we take |
+|---|---|
+| Linear, Superhuman (mail-style split view) | List on the left, the open item on the right, keyboard first, one command box |
+| Hyperliquid's app | Restraint: few colours, numbers carry the page |
+| The owner's Depth v2 and carrypools picks | Novice-first: every big number explained where it sits; one accent; only buttons shine |
+| opendex v1 | Data rules kept as they were: one number in one place, unknown shows "–" with a reason, lists pause under the pointer |
 
 ## Layout
-
-- **Shell.** Sidebar 208 px (56 px collapsed, remembered in localStorage) at 1024 px and wider; below that a menu button
-  opens it as a drawer. One link per place: Screener (lit on every screener tab, since the tabs live on the screener),
-  Pulse, Multichart; then Watchlist with its count and the starred coins under it, live (avatar, symbol, 1h change, first 8,
-  then "All n"; nothing when none are starred). Rules, API and GitHub are one quiet text row in the footer above the
-  indexer's status. "List your coin" is only in the top bar. Top bar 52 px: search (`/` focuses it, arrows and Enter pick a result) and "List your coin".
-- **Filter bar** (2026-12-26), above every list but the watchlist: the Filters button, then every filter that is on, by name with an ×, then 5 to 7 one-tap filters
-  picked for that list (`QUICK` in `public/js/filterspec.js`), "Clear all" when two or more are on, and "19 of 30 coins". On phones it is one row that scrolls sideways.
-  The table shows Top 10 and Bots; a number past the one-tap limit (25%, 20%) is brighter, not coloured.
-- **Filters panel** (2026-12-12, from Padre's and GMGN's): keyword search and exclude on top, then Metrics / Audit / Socials
-  tabs with a neutral count badge each, min–max rows with the unit inside the field, window-based rows tagged with the window
-  (1H), "Show likely fakes", Reset and an apply button that says how many
-  coins it would show in the footer. Each list keeps its own filters (localStorage); a link with filters wins.
-  On phones it is a bottom sheet.
-- **Landing page** (`/`): its own files (`landing.html`, `landing.css`, `js/landing.js`) and its own rules: it may move and sell; the app may not.
-- **Screener** (`/app`, `/new`, `/graduating`, `/graduated`, `/gainers`, `/watchlist`): trending strip (36 px, scrolls
-  sideways by hand, never moves by itself), one-line intro, controls (tabs, rank by, window, Filters), table.
-- **Coin** (`/t/:mint`). Header: coin image (curve ring while on the curve), symbol and name, a meta line (venue, age,
-  CA chip, the creator's links), then market cap, price with its SOL price, and liquidity; star and ··· on the right,
-  and under 1100 px a Swap button that opens the swap box in the Info tab. When the main column is 1060 px or wider the header is one band. A "Likely fake" strip sits
-  under the header when the coin trips a fake rule. Then the chart toolbar (one row), the chart, and the Transactions /
-  Top traders / Holders pane. The info panel (340 px, 312 px under 1280 px) holds, in order: the swap box, bonding curve (on the
-  curve only), window tabs with txns, volume, net volume and makers, Audit, About, Details, and two quiet end lines
-  (add a profile, chart credit). From 1100 px the page is the window's height: the window never scrolls, the pane and
-  the panel scroll inside themselves, and the table head sticks. Under 1100 px it is one column and the panel becomes
-  the Info tab (first on phones), in two columns from 700 px. Phones: symbol over name beside the actions, then the
-  meta line, then the three numbers; the chart toolbar scrolls sideways inside itself, never the page.
-- **Pulse** (`/pulse`): three columns New / Graduating / Graduated; one column at a time on phones.
-- **Multichart** (`/multichart`): 2, 4 or 6 charts from the watchlist, or added by search.
-- **Portfolio** (`/portfolio`): the wallet's total, then SOL and every coin with a price here, biggest first. Likely fakes come last, dimmed and out of the total.
-  Any address can be looked up; the connected one is never put in the page address.
-- Content pages (`/list`, `/rules`) keep the shell and a 720 px text column.
+```
+≥1280px, list                                      ≥1280px, coin open
+┌──────────────────────────────────────────────┐  ┌───────────┬──────────────────────────────────┐
+│ ◖ opendex  Markets Pulse Portfolio ···  ⌕ ◐ ▣ │  │ top bar                                      │
+│                                              │  ├───────────┼──────────────────────┬───────────┤
+│ Trending New Graduating …        5M 1H 6H 24H │  │ ← Trending│ ◉ neet  name   ☆ ··· ✕│  Buy Sell │
+│ Ranked by a public formula. How it works      │  │ 1 ◉ a +9% │ $34.2M  $0.0342  liq │  [0.1 SOL]│
+│ Filters  Few bots  Spread holders …  Columns  │  │ 2 ◉ b −4% │ ┌──────────────────┐ │  Buy neet │
+│ #  Coin        Price  1H   Vol   Liq   Mcap   │  │▸3 ◉ neet  │ │      chart       │ │ 1H stats  │
+│ 1  ◉ swarms    …     +9.7% …     …     …      │  │ 4 ◉ d +1% │ └──────────────────┘ │ Audit     │
+│ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ (score line)            │  │           │ Trades Traders Holders│ About     │
+└──────────────────────────────────────────────┘  └───────────┴──────────────────────┴───────────┘
+```
+- **Top bar**, 56 px: mark and wordmark; Markets, Pulse, Portfolio; a ··· menu (Multichart, List your coin, Rules, Build your
+  own, GitHub, theme); then the search box (opens the command box), and the wallet button. Nothing else.
+- **Phones**: the top bar keeps the mark, search and wallet. A bottom tab bar holds Markets, Pulse, Watchlist, Portfolio and More.
+- **Markets** (`/app`, `/new`, `/graduating`, `/graduated`, `/gainers`, `/watchlist`): the list names are the heading, set
+  large as words (no pills, no underline bar); one sentence saying how this list is ordered; the filter row; the table.
+  Left-aligned, full width, 24 px side padding (16 on phones).
+- **Coin** (`/t/:mint`): from 1280 px it opens beside the list, which narrows to a 288 px rail (coin, change). The rail can
+  be folded away (`[`). From 1100 px the coin itself is two columns: chart and tabs, then a 340 px column with the swap box,
+  the window's numbers, Audit, About and Details. Below 1100 px one column, and the side column becomes the Info tab.
+- **Pulse, Multichart, Portfolio, `/list`, `/rules`**: same top bar, same type, content left-aligned on the same margins.
+- **Landing** (`/`) keeps its own files and may move and sell; the app may not.
 
 ## Type
-
-One family: **Inter** (Google Fonts, variable, optical size axis), tabular figures on every number that changes.
+One family, **Host Grotesk** (Google Fonts, variable 300–800). Tabular figures on every number that changes.
+Sentence case everywhere. No uppercase labels.
 
 | Role | Size / weight |
 |---|---|
-| Column headers and data labels | 11 px / 600, uppercase, 0.04em tracking. Only for labels of numbers, never above a heading |
-| Meta, secondary lines | 12 px / 400-500 |
-| Table and trades body | 13 px / 400-500 |
-| UI text, buttons, inputs | 14 px / 500 |
-| Section headings | 15 px / 600 |
-| Coin symbol in the header | 18 px / 700 |
-| Market cap in the coin header | 26 px / 700, 24 px on phones; price and liquidity beside it 15 px / 600 |
-| Logo | `public/logo.svg` (mark), `icon.svg` (dark tile): an "o" pulled open with a candle in the gap. 24 px beside the wordmark, amber. Collapsed sidebar shows the mark alone |
-| Wordmark | 20 px / 700, -0.04em, lowercase, all `--text` |
+| List names (the heading) | 22 px / 650, −0.02em; the ones not open in `--muted` |
+| Market cap on the coin | 34 px / 650, −0.03em (28 px on phones) |
+| Coin symbol on its page | 20 px / 700 |
+| Section headings | 14 px / 650 |
+| Body, buttons, inputs | 14 px / 500 |
+| Table body | 14 px / 500 numbers, symbol 600 |
+| Labels and meta | 12.5 px / 450, `--muted` |
+| Wordmark | 19 px / 700, −0.04em, lowercase |
 
 ## Colour
+Two themes from the same tokens. `data-theme` on `<html>` is `light` or `dark`; with none, the system decides.
 
-| Token | Hex | Use |
-|---|---|---|
-| `--bg` | `#0c0c0e` | page |
-| `--panel` | `#111114` | sidebar, top bar, info panel, popovers |
-| `--raise` | `#16161a` | inputs, stat boxes, segmented controls |
-| `--raise-2` | `#1e1e23` | selected segment, hover on raised things |
-| `--line` | `rgba(255,255,255,.07)` | 1 px hairlines |
-| `--line-2` | `rgba(255,255,255,.12)` | input borders, dividers that must show |
-| `--text` | `#ececea` | primary text |
-| `--body` | `#bdbcb8` | secondary text |
-| `--muted` | `#8f8e95` | labels and meta; 6.0:1 on `--bg`, 5.2:1 on `--raise-2` |
-| `--accent` | `#f2b441` | logo mark, primary button, focus ring, filled star. Nothing else |
-| `--up` | `#22c55e` | price up, buys |
-| `--down` | `#f25858` | price down, sells |
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--bg` | `#f7f7f8` | `#0d0e10` | page |
+| `--panel` | `#ffffff` | `#141518` | top bar, popovers, the swap box |
+| `--raise` | `#efeff1` | `#1b1c20` | inputs, segmented controls |
+| `--raise-2` | `#e6e6e9` | `#24262b` | selected segment, pressed |
+| `--hover` | `rgba(13,15,20,.045)` | `rgba(255,255,255,.05)` | row and button hover |
+| `--line` | `rgba(13,15,20,.09)` | `rgba(255,255,255,.08)` | the few hairlines |
+| `--line-2` | `rgba(13,15,20,.16)` | `rgba(255,255,255,.14)` | input borders |
+| `--text` | `#0e1014` | `#eeeeec` | primary |
+| `--body` | `#3c4048` | `#c2c2bf` | secondary |
+| `--muted` | `#5f646e` | `#8f9098` | labels, meta (≥4.5:1 on `--bg` and `--panel`) |
+| `--accent` | `#f2b441` | `#f2b441` | the mark, the main button, score lines, a filled star |
+| `--accent-ink` | `#1b1300` | `#1b1300` | text on amber |
+| `--accent-text` | `#8a5a00` | `#f2b441` | amber used as text (hovered coin name, links in notes) |
+| `--up` | `#0a7841` | `#2fc774` | price up, buys |
+| `--down` | `#c62a38` | `#f2616b` | price down, sells |
 
-Green and red mean direction only. Warnings are written in `--text` with an alert icon, not coloured.
+Green and red mean direction only. A warning is words in `--text` with an alert icon, never a colour.
 
-## Spacing, radius, lines
-
-- Spacing steps 4, 8, 12, 16, 20, 24, 32 px.
-- Radius 4 px for chips and small controls, 6 px for buttons, inputs, boxes and popovers. Round only for coin images.
-- Row heights: screener 44 px, trades 34 px, phone list row 60 px. Fixed, so live updates never move the page.
-- Shadows only on popovers, the drawer and dialogs.
-- Icons: Lucide (ISC licence), 1.5 px stroke, 14/16/18 px.
+## Shape, space, depth
+- Spacing steps 4, 8, 12, 16, 24, 32, 48.
+- Radius by rank: 8 px controls, 10 px rows and menus, 16 px the swap box and dialogs, round coin images. Not one radius for all.
+- No boxed cards. The swap box and popovers are the only raised surfaces. Sections are separated by space and a heading.
+- Shadows only on popovers, the command box and dialogs.
+- The main button is the only thing that shines: amber, lit from above, presses in by 1 px.
+- Row heights: list 52 px (40 px in Compact), rail 44 px, trades 36 px, phone list 60 px. Fixed, so live updates never move the page.
+- Icons: Lucide, 1.5 px stroke, 16/18 px.
 
 ## Behaviour
-
-- Lists refresh every 5 s. A price cell that changed flashes green or red for 0.9 s. While the pointer is over a list
-  (or keyboard focus is inside it) updates stop and the controls say "Paused"; they resume on leave.
-- Sorting a column re-orders the loaded rows and keeps each row's rank number. Rank by, window, tab and filters live in
-  the URL, so a view can be bookmarked.
-- Every number is formatted to three significant figures: `$237K`, `$12.3K`, `$1.24M`; prices with subscript zeros;
-  ages `3m` / `5h` / `2d` that tick. A phone row shows MC and Vol, plus Liq from 390 px up; a stat that does not fit
-  is dropped whole, never cut mid-number.
-- Unknown values show "–" with a title saying why (makers outside the watched span, change with no earlier price).
-  On the coin page a row with nothing to say is left out instead (dev holdings when the creator is unknown), and makers
-  say how much of the window opendex has watched so far ("Counting: 28m of 1h watched", with a thin bar).
-- Coin page, one number in one place: market cap, price and liquidity only in the header; price change only on the
-  window tabs; the top 10 holders' share only in Audit (the Holders tab says it only when Audit isn't beside it); the
-  fake-coin reasons only in the strip. The chart legend shows only while the pointer is on the chart, because at rest
-  it would repeat the price.
-- The swap box signs exactly the quote on screen. Changing the amount, the side or the account throws the quote away. A loss of 10% or more is written
-  on the button itself. When a result is unknown it says the swap may have gone through and empties the amount, so a second click can't repeat it.
-- Holders come from RPC, so the coin page reads them only when Audit scrolls into view or the Holders tab opens, and
-  both share one answer for 55 s.
-- The creator's own description and links (token metadata) are marked "Written by the creator in the coin's metadata.
-  opendex hasn't checked it." A signed profile replaces them.
-- Secondary links go in a "···" menu (arrows, Home/End, Esc, closes on a pick or an outside click). Copying the page link
-  turns the ··· itself into a check for 1.5 s.
-- SOL amounts in tight spots carry Solana's mark in one colour instead of the word.
-- The "Likely fake" strip uses the sample-data hatch, words in `--text` with an alert icon, and links to the coin it
-  copies and to the rules.
-- Copying swaps the copy icon for a check for 1.5 s. No toasts.
-- Skeleton rows while loading. Empty states are one line, only when a list is truly empty.
-- Hover state on everything clickable, `:focus-visible` ring in amber, 44 px tap targets on phones.
-- Reduced motion: no flashes, no row slides; everything else the same.
-- Production shows only API data. Sample data runs only on localhost or with `?mock=1`, under a hatched "Sample data" bar.
+- Lists refresh every 5 s and hold still under the pointer or keyboard focus ("Paused").
+- A changed price flashes its colour for 0.9 s. Rows that move slide there. Opening a coin cross-fades, 160 ms. Nothing else moves.
+- The score line: Trending = score against the top score; Gainers = change against the top change; Graduating = curve
+  progress. Other lists have none. Its `title` says the numbers.
+- The note column says at most one thing per coin, the most serious first; nothing when there is nothing to say.
+- The command box: coins first, then places, then actions. With nothing typed: the coins you opened last.
+- Filters, the window, the sort and the columns live in the URL or in this browser, as before.
+- Unknown values show "–" with a title saying why. Numbers keep three significant figures.
+- The swap box signs exactly the quote on screen (unchanged from version 1; see `swap-panel.js`).
+- Reduced motion: no flashes, slides or fades.
+- Production shows only API data. Sample data runs only on localhost or with `?mock=1`, under a hatched bar.
 
 ## Banned
-
-Badge and status pills, pulsing live dots, eyebrow or kicker text, icons in coloured circles, glow and gradient
-decoration, toasts, emoji, marketing sections on app screens, a moving ticker tape, hue-tinted letter avatars, grey text
-under 4.5:1, numbers not from the API.
-
-## Where the owner overrides the launch kit
-
-- Inter is allowed (kit: no Inter) and one family only (kit: three type roles), because the owner said so.
-- No toast system: copy confirmation is an inline icon swap (owner).
-- The trending strip stays because DexScreener has it and the owner asked for it; it never scrolls by itself. The coin
-  page's info-panel boxes (price in USD and SOL, liquidity, market cap) became the header's number row in the
-  2026-12-08 redesign the owner asked for, so each number shows once.
+Sidebars, boxed cards in rows, badge pills, pulsing live dots, uppercase labels, eyebrow text, "A · B · C" meta strings,
+icons in coloured circles, glow and gradient decoration, toasts, emoji, a moving ticker, grey text under 4.5:1, numbers not
+from the API, a second accent colour.

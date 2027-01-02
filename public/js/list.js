@@ -1,4 +1,4 @@
-// Free listing: paste a mint, connect the creator's wallet, write the profile, sign the canonical message, publish.
+// Free listing: paste a mint, write the profile, connect the creator's or a holder's wallet, sign the canonical message, publish.
 // The message and hashes match docs/API.md and src/profile.js exactly; the server checks everything again.
 import { site, api, $, el, avatar, usd, age, short, isMint, symbolOf, nameOf, serverNow, icon, profileBlock, signedBy,
   FIELD_KEYS, fieldsHash, profileMessage, sha256Hex, b64encode, ed25519Verify } from "./common.js";
@@ -60,8 +60,8 @@ async function loadCoin() {
   const word = (a) => (a === c.origCreator && a !== c.creator ? "original creator" : roleOf(a, c));
   const sym = symbolOf(c), name = c.name?.trim() && c.name.trim().toLowerCase() !== sym.toLowerCase() ? c.name.trim() : "";
   coinBox.replaceChildren(...[
-    el("div", { class: "found" }, avatar(c), el("div", {}, el("b", { text: sym + (name ? " · " + name : "") }),
-      el("small", { text: [c.mcapUsd ? usd(c.mcapUsd) + " market cap" : "", c.createdAt ? "created " + age(serverNow() - c.createdAt) + " ago" : ""].filter(Boolean).join(" · ") }))),
+    el("div", { class: "found" }, avatar(c), el("div", {}, el("p", { class: "nm" }, el("b", { text: sym }), name ? el("span", { text: name }) : null),
+      el("small", { text: [c.mcapUsd ? usd(c.mcapUsd) + " market cap" : "", c.createdAt ? "created " + age(serverNow() - c.createdAt) + " ago" : ""].filter(Boolean).join(", ") }))),
     !state.authorities.length
       ? el("p", { class: "signers", text: `No wallet can sign for this coin yet: ${site.name} doesn't know its creator.` })
       : state.authorities.length === 1 && word(state.authorities[0]) === "creator"
@@ -112,11 +112,11 @@ function drawWallets() {
   if (state.wallet) return;
   const list = providers();
   if (list.length) {
-    walletsEl.replaceChildren(...list.map(({ name, p }) => el("button", { class: "btn ghost", type: "button", onclick: () => connect(name, p) }, "Connect " + name)));
+    walletsEl.replaceChildren(...list.map(({ name, p }) => el("button", { class: "btn ink", type: "button", onclick: () => connect(name, p) }, "Connect " + name)));
     return;
   }
   const here = encodeURIComponent(location.href), ref = encodeURIComponent(location.origin);
-  walletsEl.replaceChildren(el("p", { class: "signers", style: "margin:0" }, "No Solana wallet in this browser. On a phone, open this page in your wallet's own browser: ",
+  walletsEl.replaceChildren(el("p", { class: "signers" }, "No Solana wallet in this browser. On a phone, open this page in your wallet's own browser: ",
     el("a", { class: "lnk", href: `https://phantom.app/ul/browse/${here}?ref=${ref}`, text: "Phantom" }), " or ",
     el("a", { class: "lnk", href: `https://solflare.com/ul/v1/browse/${here}?ref=${ref}`, text: "Solflare" }),
     ". On a computer, install one and reload this page."));
@@ -282,6 +282,7 @@ function refresh() {
     const sym = symbolOf(c), role = isAuth() ? `Signed by the ${roleOf(state.wallet)}` : signedBy(can() ? "holder" : "creator");
     pv.replaceChildren(...[
       el("div", { class: "pv-head" }, avatar(c), el("b", { text: sym }), nameOf(c) ? el("span", { text: nameOf(c) }) : null),
+      el("h3", { class: "i-h", text: "About" }),
       state.bannerUrl ? null : el("div", { class: "ghost-b", text: "Banner, 3:1" }),
       profileBlock(fields(), state.bannerUrl, el("span", { class: "signed", html: icon("badge", 15) + role }))].filter(Boolean));
   }
@@ -332,8 +333,8 @@ signBtn.addEventListener("click", async () => {
     result.hidden = false;
     result.replaceChildren(el("div", { class: "done-box" },
       el("h2", { html: icon("check", 20, 2) + "Published." }),
-      el("p", { style: "margin:0" }, `It's on the coin page now, marked "${signedBy(saved.role)}", and in the open data with its signature. `,
-        el("a", { href: `/t/${c.mint}`, text: "Open the coin page" })),
+      el("p", {}, `It's on the coin page now, marked "${signedBy(saved.role)}", and in the open data with its signature. `,
+        el("a", { class: "lnk", href: `/t/${c.mint}`, text: "Open the coin page" })),
       el("pre", { class: "code", text: saved.message || message })));
   } catch (e) {
     say(result, rejected(e) ? "You cancelled in your wallet. Nothing was sent." : e.local ? e.message : explain(e), "bad");

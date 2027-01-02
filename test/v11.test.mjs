@@ -248,6 +248,7 @@ test("holders: labels the curve and pool, top10Pct excludes them, one RPC round 
 test("route params: filters are numbers or ignored, mints validated, holders rate limited", async () => {
   const calls = [];
   const stub = { list: (a) => { calls.push(a); return { coins: [] }; }, trades: (m, mk) => { calls.push({ m, mk }); return { trades: [] }; }, holders: async () => ({ holders: [], top10Pct: 0, supply: 0, at: 1 }), traders: () => null };
+  stub.read = async (name, ...args) => ({ own: await stub[name](...args) }); // a live indexer (src/indexer.js read)
   const keys = [];
   const env = { INDEXER: { idFromName: () => 1, get: () => stub }, RL: { limit: async ({ key }) => { keys.push(key); return { success: keys.length < 2 }; } } };
   const get = (path, headers = {}) => api.fetch(new Request("https://x.test" + path, { headers }), env);

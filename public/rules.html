@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The rules · opendex</title>
 <meta name="description" content="How opendex ranks Trending, why a spot can't be bought, and who can edit a coin's profile. The rules are public, and proved in Lean.">
-<meta name="theme-color" content="#0c0c0e">
+<meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0e10" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/icon.png" type="image/png" sizes="64x64">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13,33 +14,44 @@
 <meta property="og:description" content="Trending follows one public formula. Profiles are signed by the coin's creator or a holder. Both proved in Lean.">
 <meta property="og:image" content="/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<script>try { var t = localStorage.getItem("opendex.theme"); if (t) document.documentElement.dataset.theme = t; if (localStorage.getItem("opendex.rail") === "off") document.documentElement.dataset.rail = "off"; } catch (e) {}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
-<script>try { if (localStorage.getItem("opendex.side") === "mini") document.documentElement.dataset.side = "mini"; } catch {}</script>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@300..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/shell.css">
+<link rel="stylesheet" href="/css/content.css">
 </head>
-<body class="app">
-<aside class="side" id="side"></aside>
-<div class="main">
+<body>
 <header class="top" id="top"></header>
-<main class="page">
-  <h1>The rules</h1>
-  <p class="lede">opendex lists every pump.fun and PumpSwap coin that trades, from the first trade it sees. Nobody approves a listing and nobody pays for one. These are the rules for everything else, with the numbers the code uses.</p>
-  <ul class="toc">
-    <li><a href="#trending">Trending</a></li>
-    <li><a href="#tabs">The other lists</a></li>
-    <li><a href="#fakes">Likely fakes</a></li>
-    <li><a href="#profiles">Profiles</a></li>
-    <li><a href="#lean">Proved in Lean</a></li>
-    <li><a href="#data">Open data</a></li>
-  </ul>
+<main class="doc">
+  <header class="pg-h">
+    <h1>The rules</h1>
+    <p class="lede">opendex lists every pump.fun and PumpSwap coin that trades, from the first trade it sees. Nobody approves a listing and nobody pays for one. These are the rules for everything else, with the numbers the code uses.</p>
+  </header>
+  <nav class="toc" id="toc" aria-label="On this page">
+    <p class="lbl">On this page</p>
+    <ul>
+      <li><a href="#trending">Trending</a></li>
+      <li><a href="#tabs">The other lists</a></li>
+      <li><a href="#fakes">Likely fakes</a></li>
+      <li><a href="#profiles">Profiles</a></li>
+      <li><a href="#lean">Proved in Lean</a></li>
+      <li><a href="#data">Open data</a></li>
+    </ul>
+  </nav>
 
   <div class="prose">
     <h2 id="trending">Why Trending can't be bought</h2>
     <p>There is no paid spot. The score reads only trading on the chain: a coin's volume, trades and buys in the last hour, and its liquidity. Nothing else goes in, and the same bar applies to every coin.</p>
-    <p><b>The bar.</b> To be on Trending, a coin needs, in the last hour, at least <b>20 trades</b>, at least <b>5 of them buys</b>, and at least <b>1 SOL of liquidity</b>. Below the bar it scores 0.</p>
+    <p><b>The bar.</b> To be on Trending, a coin needs at least this much in the last hour. Below the bar it scores 0.</p>
+    <dl class="figs">
+      <div><dt>Trades</dt><dd>20</dd></div>
+      <div><dt>Buys among them</dt><dd>5</dd></div>
+      <div><dt>Liquidity</dt><dd>1 SOL</dd></div>
+    </dl>
     <p><b>The score.</b> Above the bar:</p>
-    <pre class="code">score = isqrt(volume in lamports) × min(trades, 2000)</pre>
+    <p class="eq"><span>score =</span> <span>isqrt(volume in lamports)</span> <span>× min(trades, 2000)</span></p>
+    <p class="note">isqrt is the whole-number square root. Volume is the SOL traded in the last hour, counted in lamports: 1 SOL is 1,000,000,000 lamports.</p>
     <ul>
       <li><b>Volume counts by its square root.</b> 100 times the SOL is 10 times the score, so one big trade can't carry a coin.</li>
       <li><b>Trades count up to 2,000 an hour.</b> Past that, more trades add nothing, so bot spam has a ceiling.</li>
@@ -49,33 +61,34 @@
     <table class="eg">
       <thead><tr><th scope="col">Last hour</th><th scope="col">Volume</th><th scope="col">Trades</th><th scope="col">Score</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Many traders</th><td>50 SOL</td><td>400</td><td>89,442,400</td></tr>
-        <tr><th scope="row">One whale</th><td>5,000 SOL</td><td>20</td><td>44,721,340</td></tr>
+        <tr><th scope="row">Many traders<i class="sl" style="--s:100%" title="The top score of the three"></i></th><td>50 SOL</td><td>400</td><td>89,442,400</td></tr>
+        <tr><th scope="row">One whale<i class="sl" style="--s:50%" title="Half the top score"></i></th><td>5,000 SOL</td><td>20</td><td>44,721,340</td></tr>
         <tr><th scope="row">Too few trades</th><td>10,000 SOL</td><td>19</td><td>0</td></tr>
       </tbody>
     </table>
+    <p class="note">The line under each row is its score against the top one. Every row on Trending has the same line. The first row, worked: isqrt(50,000,000,000) is 223,606, and 223,606 × 400 trades is 89,442,400.</p>
     <p>The whale moved 100 times the SOL of the first coin and scores about half as much. The third coin moved the most and isn't on Trending at all.</p>
 
     <h2 id="tabs">The other lists</h2>
-    <ul>
-      <li><b>Rank by volume</b>, on the screener: most volume traded in the window you pick: 5 minutes, 1 hour, 6 hours or 24 hours.</li>
-      <li><b>New</b>: newest coins first, by when they were created.</li>
-      <li><b>Graduating</b>: coins still on their pump.fun bonding curve that traded in the last hour, the closest to graduating first.</li>
-      <li><b>Graduated</b>: coins that filled their curve and moved to a PumpSwap pool, the most recent graduation first.</li>
-      <li><b>Gainers</b>: biggest price rise in the window you pick, among coins that clear the Trending bar.</li>
-    </ul>
+    <dl class="terms">
+      <div><dt>Rank by volume</dt><dd>On the screener. Most volume traded in the window you pick: 5 minutes, 1 hour, 6 hours or 24 hours.</dd></div>
+      <div><dt>New</dt><dd>Newest coins first, by when they were created.</dd></div>
+      <div><dt>Graduating</dt><dd>Coins still on their pump.fun bonding curve that traded in the last hour, the closest to graduating first.</dd></div>
+      <div><dt>Graduated</dt><dd>Coins that filled their curve and moved to a PumpSwap pool, the most recent graduation first.</dd></div>
+      <div><dt>Gainers</dt><dd>Biggest price rise in the window you pick, among coins that clear the Trending bar.</dd></div>
+    </dl>
     <p>Filters only remove coins from a list, and "Show likely fakes" only adds back the coins hidden below. None of them change the order.</p>
 
     <h2 id="fakes">Likely fakes are hidden</h2>
     <p>Anyone can make a coin with any name, and anyone can trade with themselves. Every list hides a coin that trips one of these six rules. Each one only reads numbers you can see on the coin's page.</p>
-    <ul>
-      <li><b>Copy</b>: another coin with the same ticker has more liquidity. The one with the most that trips no other rule keeps the ticker. Liquidity, not market cap, because a pool with a few dollars in it can show any market cap.</li>
-      <li><b>Seeded pool</b>: off the bonding curve, its liquidity is bigger than its market cap. The pool holds most of the supply, so whoever made the pool put it there.</li>
-      <li><b>Dust pool</b>: more than <b>$20,000</b> traded in the last hour on less than <b>$2,000</b> of liquidity, or, off the bonding curve, less than <b>$100</b> in the pool at all.</li>
-      <li><b>Wash trading</b>: at least <b>100</b> trades in the last hour, and more than <b>20</b> trades per wallet. Real runners sit between 1 and 11.</li>
-      <li><b>Top holders</b>: the 10 biggest holders own more than <b>40%</b> of the supply, not counting the bonding curve or the pool. On 12 December one wallet held 80.1% of six coins on Trending at once. opendex reads the holders of every coin that reaches Trending and again every hour; until the first read the coin shows.</li>
-      <li><b>Round-trip volume</b>: half or more of the coin's volume in the last 6 hours comes from wallets that made at least <b>6</b> trades and bought and sold within <b>3%</b> of the same SOL. That is a volume bot buying and selling to itself. Judged once the coin has traded <b>100 SOL</b>. On 12 December real runners scored 0 to 14%, and bot coins 50 to 100%.</li>
-    </ul>
+    <dl class="terms">
+      <div><dt>Copy</dt><dd>Another coin with the same ticker has more liquidity. The one with the most that trips no other rule keeps the ticker. Liquidity, not market cap, because a pool with a few dollars in it can show any market cap.</dd></div>
+      <div><dt>Seeded pool</dt><dd>Off the bonding curve, its liquidity is bigger than its market cap. The pool holds most of the supply, so whoever made the pool put it there.</dd></div>
+      <div><dt>Dust pool</dt><dd>More than <b>$20,000</b> traded in the last hour on less than <b>$2,000</b> of liquidity, or, off the bonding curve, less than <b>$100</b> in the pool at all.</dd></div>
+      <div><dt>Wash trading</dt><dd>At least <b>100</b> trades in the last hour, and more than <b>20</b> trades per wallet. Real runners sit between 1 and 11.</dd></div>
+      <div><dt>Top holders</dt><dd>The 10 biggest holders own more than <b>40%</b> of the supply, not counting the bonding curve or the pool. On 12 December one wallet held 80.1% of six coins on Trending at once. opendex reads the holders of every coin that reaches Trending and again every hour; until the first read the coin shows.</dd></div>
+      <div><dt>Round-trip volume</dt><dd>Half or more of the coin's volume in the last 6 hours comes from wallets that made at least <b>6</b> trades and bought and sold within <b>3%</b> of the same SOL. That is a volume bot buying and selling to itself. Judged once the coin has traded <b>100 SOL</b>. On 12 December real runners scored 0 to 14%, and bot coins 50 to 100%.</dd></div>
+    </dl>
     <p>The screener says how many coins it hid. <b>Show likely fakes</b> in Filters brings them back, dimmed and marked. A coin's own page always loads and lists the rule it tripped. Search shows them too, after the others. These rules sit apart from the Trending score and its proofs below: they decide what is shown, never the order.</p>
 
     <h2 id="profiles">Who can edit a coin's profile</h2>
@@ -94,11 +107,11 @@ issued: &lt;unix time, in seconds&gt;
 fields: &lt;SHA-256 of the description and links&gt;
 banner: &lt;SHA-256 of the banner, or none&gt;</pre>
     <p>opendex takes a signed update only if it is newer than the one it has, and its time is at most <b>10 minutes</b> old and at most <b>60 seconds</b> ahead of opendex's clock. So nobody can send an old signature again to roll a profile back.</p>
-    <ul>
-      <li><b>Description</b>: plain text, 500 characters at most.</li>
-      <li><b>Links</b>: https only. X on x.com or twitter.com, Telegram on t.me, Discord on discord.gg or discord.com.</li>
-      <li><b>Banner</b>: PNG, JPEG or WebP, 1 MB at most.</li>
-    </ul>
+    <dl class="terms">
+      <div><dt>Description</dt><dd>Plain text, 500 characters at most.</dd></div>
+      <div><dt>Links</dt><dd>https only. X on x.com or twitter.com, Telegram on t.me, Discord on discord.gg or discord.com.</dd></div>
+      <div><dt>Banner</dt><dd>PNG, JPEG or WebP, 1 MB at most.</dd></div>
+    </dl>
     <p><a href="/list">Add your coin's profile</a>. It takes one signature and no fee.</p>
 
     <h2 id="lean">Proved in Lean</h2>
@@ -118,7 +131,23 @@ banner: &lt;SHA-256 of the banner, or none&gt;</pre>
     <p>Every profile, with its signed text and signature, is in <a href="/api/profiles.json">/api/profiles.json</a>. Anyone can check them with any Ed25519 library. The "Signed by" mark on a coin page runs the same checks in your browser.</p>
   </div>
 </main>
-</div>
-<script type="module">import { initShell } from "/js/shell.js"; initShell("rules");</script>
+<nav class="tabbar" id="tabbar" aria-label="Main"></nav>
+<script type="module">
+import { initShell } from "/js/shell.js";
+initShell("rules");
+// the contents mark the section being read: the last heading to pass under the top bar, or the last one at the page's end
+const links = [...document.querySelectorAll("#toc a")], heads = links.map((a) => document.getElementById(a.hash.slice(1)));
+let was;
+const spy = () => {
+  const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+  const a = links[end ? links.length - 1 : heads.findLastIndex((h) => h.getBoundingClientRect().top < 160)];
+  if (a === was) return;
+  was?.removeAttribute("aria-current");
+  (was = a)?.setAttribute("aria-current", "location");
+  a?.closest("ul").scrollTo({ left: a.offsetLeft - 16 }); // keeps it in sight in the phone strip; does nothing in the column
+};
+addEventListener("scroll", spy, { passive: true });
+spy();
+</script>
 </body>
 </html>
